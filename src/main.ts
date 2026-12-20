@@ -1,0 +1,318 @@
+import { SPECIES_LIST } from './data/species';
+import { DinoScene } from './three/DinoScene';
+import type { BoneRecord, PreservationStatus, SpeciesSpec, ViewMode } from './types/dino';
+
+const STATUS_LABELS: Record<PreservationStatus, string> = {
+  found: 'Found (Fossil)',
+  partial: 'Partial / Referred',
+  speculated: 'Speculated',
+};
+
+const REGION_LABELS: Record<BoneRecord['region'], string> = {
+  skull: 'Skull & Jaw',
+  axial: 'Axial Skeleton (Spine & Ribs)',
+  girdle: 'Pelvic & Shoulder Girdles',
+  forelimb: 'Forelimb',
+  hindlimb: 'Hindlimb',
+};
+
+function getEl<T extends HTMLElement>(id: string): T {
+  const el = document.getElementById(id);
+  if (!el) throw new Error(`Missing required element #${id}`);
+  return el as T;
+}
+
+const canvasContainer = getEl<HTMLDivElement>('canvas-container');
+const speciesSelect = getEl<HTMLSelectElement>('species-select');
+const toggleScaleBtn = getEl<HTMLButtonElement>('toggle-scale-btn');
+const themeToggleBtn = getEl<HTMLButtonElement>('theme-toggle-btn');
+const resetCamBtn = getEl<HTMLButtonElement>('reset-cam-btn');
+
+const speciesNameEl = getEl<HTMLHeadingElement>('species-name');
+const speciesSciEl = getEl<HTMLParagraphElement>('species-scientific');
+const factPeriodEl = getEl<HTMLElement>('fact-period');
+const factLengthEl = getEl<HTMLElement>('fact-length');
+const factMassEl = getEl<HTMLElement>('fact-mass');
+const factLocationEl = getEl<HTMLElement>('fact-location');
+const completenessPctEl = getEl<HTMLElement>('completeness-pct');
+const completenessFillEl = getEl<HTMLDivElement>('completeness-fill');
+const completenessCountsEl = getEl<HTMLParagraphElement>('completeness-counts');
+const speciesSummaryEl = getEl<HTMLParagraphElement>('species-summary');
+const speciesSpecimenEl = getEl<HTMLParagraphElement>('species-specimen');
+
+const boneDetailCard = getEl<HTMLElement>('bone-detail-card');
+const boneDetailEmpty = getEl<HTMLDivElement>('bone-detail-empty');
+const boneDetailContent = getEl<HTMLDivElement>('bone-detail-content');
+const detailStatusBadge = getEl<HTMLSpanElement>('detail-status-badge');
+const detailBoneName = getEl<HTMLHeadingElement>('detail-bone-name');
+const detailBoneRegion = getEl<HTMLParagraphElement>('detail-bone-region');
+const detailSpecimen = getEl<HTMLElement>('detail-specimen');
+const detailDimensions = getEl<HTMLElement>('detail-dimensions');
+const detailDescription = getEl<HTMLParagraphElement>('detail-description');
+const clearBoneBtn = getEl<HTMLButtonElement>('clear-bone-btn');
+const focusBoneBtn = getEl<HTMLButtonElement>('focus-bone-btn');
+
+const inventoryList = getEl<HTMLUListElement>('bone-inventory-list');
+const inspectorPanel = document.querySelector<HTMLElement>('.inspector-panel');
+const hoverTooltip = getEl<HTMLDivElement>('hover-tooltip');
+const hoverTooltipStatus = getEl<HTMLSpanElement>('hover-tooltip-status');
+const hoverTooltipName = getEl<HTMLSpanElement>('hover-tooltip-name');
+const srAnnouncer = getEl<HTMLDivElement>('sr-announcer');
+
+let currentSpecies: SpeciesSpec = SPECIES_LIST[0];
+let selectedBoneId: string | null = null;
+let listFilter: 'all' | 'found' | 'speculated' = 'all';
+let showHumanScale = true;
+let themeMode: 'system' | 'dark' | 'light' = 'system';
+
+const scene = new DinoScene(canvasContainer, {
+  onBoneSelect: (boneId) => {
+    selectBone(boneId, false);
+  },
+  onBoneHover: (boneId, clientX, clientY) => {
+    if (!boneId) {
+      hoverTooltip.hidden = true;
+      return;
+    }
+    const bone = currentSpecies.bones[boneId];
+    if (!bone) {
+      hoverTooltip.hidden = true;
+      return;
+    }
+    hoverTooltipStatus.textContent = STATUS_LABELS[bone.status];
+    hoverTooltipStatus.className = `status-pill is-${bone.status}`;
+    hoverTooltipName.textContent = bone.name;
+    hoverTooltip.hidden = false;
+
+    const pad = 14;
+    const maxLeft = window.innerWidth - hoverTooltip.offsetWidth - 12;
+    const left = Math.min(clientX + pad, Math.max(12, maxLeft));
+    const top = Math.max(12, clientY - hoverTooltip.offsetHeight - 10);
+    hoverTooltip.style.left = `${left}px`;
+    hoverTooltip.style.top = `${top}px`;
+  },
+});
+
+function announce(message: string): void {
+  srAnnouncer.textContent = '';
+  requestAnimationFrame(() => {
+    srAnnouncer.textContent = message;
+  });
+}
+
+function populateSpeciesSelect(): void {
+  for (const sp of SPECIES_LIST) {
+    const option = document.createElement('option');
+    option.value = sp.id;
+    option.textContent = `${sp.name} (${sp.completenessPercent}% known)`;
+    if (sp.id === currentSpecies.id) {
+      option.selected = true;
+    }
+    speciesSelect.appendChild(option);
+  }
+}
+
+function applyStatusPill(el: HTMLElement, status: PreservationStatus): void {
+  el.textContent = STATUS_LABELS[status];
+  el.className = `status-pill is-${status}`;
+}
+
+function renderSpeciesInfo(sp: SpeciesSpec): void {
+  document.title = `${sp.name} | Dinosaur Fossil Completeness 3D Atlas`;
+  speciesNameEl.textContent = sp.name;
+  speciesSciEl.textContent = `${sp.scientificName} · ${sp.clade}`;
+  factPeriodEl.textContent = sp.period;
+  factLengthEl.textContent = `${sp.lengthMeters} m (${sp.heightMeters} m tall)`;
+  factMassEl.textContent = sp.massTonnes;
+  factLocationEl.textContent = sp.location;
+
+  completenessPctEl.textContent = `${sp.completenessPercent}%`;
+  completenessFillEl.style.width = `${sp.completenessPercent}%`;
+
+  const allBones = Object.values(sp.bones);
+  const foundCount = allBones.filter((b) => b.status === 'found').length;
+  const partialCount = allBones.filter((b) => b.status === 'partial').length;
+  const specCount = allBones.filter((b) => b.status === 'speculated').length;
+
+  completenessCountsEl.textContent = `${sp.completenessLabel} · ${foundCount} found, ${partialCount} partial, ${specCount} speculated regions`;
+  speciesSummaryEl.textContent = sp.summary;
+  speciesSpecimenEl.textContent = `Reference: ${sp.primarySpecimen}`;
+}
+
+function renderBoneDetail(boneId: string | null): void {
+  if (!boneId || !currentSpecies.bones[boneId]) {
+    boneDetailEmpty.hidden = false;
+    boneDetailContent.hidden = true;
+    return;
+  }
+
+  const bone = currentSpecies.bones[boneId];
+  boneDetailEmpty.hidden = true;
+  boneDetailContent.hidden = false;
+
+  applyStatusPill(detailStatusBadge, bone.status);
+  detailBoneName.textContent = bone.name;
+  detailBoneRegion.textContent = REGION_LABELS[bone.region];
+  detailSpecimen.textContent = bone.specimen;
+  detailDimensions.textContent = bone.preservationNote
+    ? `${bone.dimensions} (${bone.preservationNote})`
+    : bone.dimensions;
+  detailDescription.textContent = bone.description;
+}
+
+function renderInventoryList(): void {
+  inventoryList.textContent = '';
+  const allBones = Object.values(currentSpecies.bones);
+
+  // Order found -> partial -> speculated so discovered fossils appear prominently first
+  const priority: Record<PreservationStatus, number> = { found: 0, partial: 1, speculated: 2 };
+  const sorted = [...allBones].sort((a, b) => priority[a.status] - priority[b.status]);
+
+  const filtered = sorted.filter((b) => {
+    if (listFilter === 'found') return b.status === 'found' || b.status === 'partial';
+    if (listFilter === 'speculated') return b.status === 'speculated';
+    return true;
+  });
+
+  for (const bone of filtered) {
+    const li = document.createElement('li');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'bone-item-btn';
+    btn.dataset.boneId = bone.id;
+    if (bone.id === selectedBoneId) {
+      btn.setAttribute('aria-current', 'true');
+    }
+
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'bone-item-name';
+    nameSpan.textContent = bone.name;
+
+    const pill = document.createElement('span');
+    applyStatusPill(pill, bone.status);
+
+    btn.append(nameSpan, pill);
+    btn.addEventListener('click', () => {
+      selectBone(bone.id, true);
+    });
+    li.appendChild(btn);
+    inventoryList.appendChild(li);
+  }
+}
+
+function selectBone(boneId: string | null, focusCamera: boolean): void {
+  selectedBoneId = boneId;
+  scene.selectBone(boneId, focusCamera);
+  renderBoneDetail(boneId);
+
+  const buttons = inventoryList.querySelectorAll<HTMLButtonElement>('.bone-item-btn');
+  for (const btn of buttons) {
+    if (btn.dataset.boneId === boneId) {
+      btn.setAttribute('aria-current', 'true');
+    } else {
+      btn.removeAttribute('aria-current');
+    }
+  }
+
+  if (boneId && currentSpecies.bones[boneId]) {
+    const b = currentSpecies.bones[boneId];
+    boneDetailCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    announce(`Selected ${b.name}: ${STATUS_LABELS[b.status]}.`);
+  }
+}
+
+function loadSpeciesById(speciesId: string): void {
+  const found = SPECIES_LIST.find((s) => s.id === speciesId);
+  if (!found) return;
+  currentSpecies = found;
+  selectedBoneId = null;
+  hoverTooltip.hidden = true;
+  scene.loadSpecies(found);
+  renderSpeciesInfo(found);
+  renderBoneDetail(null);
+  renderInventoryList();
+  if (inspectorPanel) {
+    inspectorPanel.scrollTop = 0;
+  }
+  announce(`Loaded ${found.name}, ${found.completenessLabel}.`);
+}
+
+// Event Listeners
+speciesSelect.addEventListener('change', () => {
+  loadSpeciesById(speciesSelect.value);
+});
+
+for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-view-mode]')) {
+  btn.addEventListener('click', () => {
+    const mode = btn.dataset.viewMode as ViewMode;
+    scene.setViewMode(mode);
+    for (const sibling of document.querySelectorAll<HTMLButtonElement>('[data-view-mode]')) {
+      sibling.setAttribute('aria-pressed', sibling === btn ? 'true' : 'false');
+    }
+    announce(`Skeleton view set to ${btn.textContent?.trim()}.`);
+  });
+}
+
+for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-cam]')) {
+  btn.addEventListener('click', () => {
+    const preset = btn.dataset.cam as 'profile' | 'three-quarter' | 'front' | 'top';
+    scene.setCameraPreset(preset);
+  });
+}
+
+resetCamBtn.addEventListener('click', () => {
+  scene.resetCamera(false);
+});
+
+toggleScaleBtn.addEventListener('click', () => {
+  showHumanScale = !showHumanScale;
+  toggleScaleBtn.setAttribute('aria-pressed', String(showHumanScale));
+  scene.setShowHumanScale(showHumanScale);
+});
+
+themeToggleBtn.addEventListener('click', () => {
+  if (themeMode === 'system') {
+    themeMode = 'dark';
+    document.documentElement.dataset.theme = 'dark';
+    themeToggleBtn.textContent = 'Theme: Dark';
+  } else if (themeMode === 'dark') {
+    themeMode = 'light';
+    document.documentElement.dataset.theme = 'light';
+    themeToggleBtn.textContent = 'Theme: Light';
+  } else {
+    themeMode = 'system';
+    delete document.documentElement.dataset.theme;
+    themeToggleBtn.textContent = 'Theme: Auto';
+  }
+  scene.setThemeMode(themeMode);
+});
+
+clearBoneBtn.addEventListener('click', () => {
+  selectBone(null, false);
+});
+
+focusBoneBtn.addEventListener('click', () => {
+  if (selectedBoneId) {
+    scene.selectBone(selectedBoneId, true);
+  }
+});
+
+for (const pill of document.querySelectorAll<HTMLButtonElement>('[data-filter]')) {
+  pill.addEventListener('click', () => {
+    listFilter = pill.dataset.filter as 'all' | 'found' | 'speculated';
+    for (const other of document.querySelectorAll<HTMLButtonElement>('[data-filter]')) {
+      other.setAttribute('aria-pressed', other === pill ? 'true' : 'false');
+    }
+    renderInventoryList();
+  });
+}
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && selectedBoneId) {
+    selectBone(null, false);
+  }
+});
+
+// Initialize
+populateSpeciesSelect();
+loadSpeciesById(currentSpecies.id);

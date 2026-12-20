@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Argentinosaurus | Dinosaur Fossil Completeness 3D Atlas</title>
+    <link rel="stylesheet" href="/src/styles/main.css" />
+  </head>
+  <body>
+    <header class="app-header">
+      <div class="brand">
+        <svg class="brand-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <path d="M4 18c2-4 5-6 9-6 3 0 5-2 7-5" stroke-linecap="round" />
+          <circle cx="19" cy="6" r="2" />
+          <path d="M8 13v6M13 12v7" stroke-linecap="round" />
+        </svg>
+        <div>
+          <h1 class="app-title">PaleoBone 3D</h1>
+          <p class="app-subtitle">Found Fossils vs. Speculated Skeletons</p>
+        </div>
+      </div>
+
+      <div class="header-controls">
+        <div class="control-group">
+          <label class="control-label" for="species-select">Species</label>
+          <select id="species-select" name="species" class="species-select">
+            <button>
+              <selectedcontent></selectedcontent>
+            </button>
+          </select>
+        </div>
+
+        <fieldset class="segmented-control">
+          <legend class="visually-hidden">Skeleton visibility mode</legend>
+          <button type="button" class="seg-btn" data-view-mode="all" aria-pressed="true">
+            All Bones
+          </button>
+          <button type="button" class="seg-btn" data-view-mode="ghost-speculated" aria-pressed="false">
+            X-Ray Speculated
+          </button>
+          <button type="button" class="seg-btn" data-view-mode="found-only" aria-pressed="false">
+            Found Only
+          </button>
+        </fieldset>
+
+        <div class="utility-buttons">
+          <button
+            type="button"
+            id="toggle-scale-btn"
+            class="icon-btn"
+            aria-pressed="true"
+            aria-label="Toggle 1.8 meter human scale reference"
+          >
+            1.8m Scale
+          </button>
+          <button
+            type="button"
+            id="theme-toggle-btn"
+            class="icon-btn"
+            aria-label="Toggle color theme"
+          >
+            Theme: Auto
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <main class="viewport-stage" aria-label="Interactive 3D dinosaur skeleton">
+        <div id="canvas-container" class="canvas-container"></div>
+
+        <!-- Legend & Camera Controls HUD -->
+        <div class="hud-top-left">
+          <div class="legend-card" role="region" aria-label="Fossil preservation key">
+            <span class="legend-item">
+              <span class="swatch swatch-found" aria-hidden="true"></span>
+              <span>Found (Fossilized)</span>
+            </span>
+            <span class="legend-item">
+              <span class="swatch swatch-partial" aria-hidden="true"></span>
+              <span>Partial / Referred</span>
+            </span>
+            <span class="legend-item">
+              <span class="swatch swatch-speculated" aria-hidden="true"></span>
+              <span>Speculated (Reconstructed)</span>
+            </span>
+          </div>
+        </div>
+
+        <div class="hud-bottom-left">
+          <div class="camera-bar" role="toolbar" aria-label="Camera views">
+            <button type="button" class="cam-btn" data-cam="three-quarter">3/4 View</button>
+            <button type="button" class="cam-btn" data-cam="profile">Side Profile</button>
+            <button type="button" class="cam-btn" data-cam="front">Front</button>
+            <button type="button" class="cam-btn" data-cam="top">Top</button>
+            <button type="button" class="cam-btn" id="reset-cam-btn">Reset</button>
+          </div>
+          <p class="hint-text">Drag to orbit · Scroll to zoom · Click any bone to inspect</p>
+        </div>
+
+        <!-- Floating hover tooltip -->
+        <div id="hover-tooltip" class="hover-tooltip" hidden>
+          <span id="hover-tooltip-status" class="status-pill"></span>
+          <strong id="hover-tooltip-name"></strong>
+        </div>
+      </main>
+
+      <aside class="inspector-panel" aria-label="Species and bone details">
+        <section class="species-card">
+          <div class="species-header">
+            <h2 id="species-name" class="species-name"></h2>
+            <p id="species-scientific" class="species-scientific"></p>
+          </div>
+
+          <dl class="facts-grid">
+            <div class="fact-item">
+              <dt>Era</dt>
+              <dd id="fact-period"></dd>
+            </div>
+            <div class="fact-item">
+              <dt>Length</dt>
+              <dd id="fact-length"></dd>
+            </div>
+            <div class="fact-item">
+              <dt>Mass</dt>
+              <dd id="fact-mass"></dd>
+            </div>
+            <div class="fact-item">
+              <dt>Location</dt>
+              <dd id="fact-location"></dd>
+            </div>
+          </dl>
+
+          <div class="completeness-box">
+            <div class="completeness-header">
+              <span class="completeness-title">Fossil Completeness</span>
+              <strong id="completeness-pct" class="completeness-pct"></strong>
+            </div>
+            <div class="completeness-track" role="img" aria-label="Skeleton completeness bar">
+              <div id="completeness-fill" class="completeness-fill"></div>
+            </div>
+            <p id="completeness-counts" class="completeness-counts"></p>
+          </div>
+
+          <p id="species-summary" class="species-summary"></p>
+          <p id="species-specimen" class="species-specimen"></p>
+        </section>
+
+        <section id="bone-detail-card" class="bone-detail-card" aria-live="polite">
+          <div class="bone-detail-empty" id="bone-detail-empty">
+            <h3>Select a Bone</h3>
+            <p>Click any bone on the 3D skeleton or pick one from the inventory below to inspect its fossil record and specimen citation.</p>
+          </div>
+          <div id="bone-detail-content" hidden>
+            <div class="bone-detail-top">
+              <span id="detail-status-badge" class="status-pill"></span>
+              <button type="button" id="clear-bone-btn" class="text-btn">Clear</button>
+            </div>
+            <h3 id="detail-bone-name" class="detail-bone-name"></h3>
+            <p id="detail-bone-region" class="detail-bone-meta"></p>
+            <dl class="detail-specs">
+              <div>
+                <dt>Specimen / Source</dt>
+                <dd id="detail-specimen"></dd>
+              </div>
+              <div>
+                <dt>Dimensions</dt>
+                <dd id="detail-dimensions"></dd>
+              </div>
+            </dl>
+            <p id="detail-description" class="detail-description"></p>
+            <button type="button" id="focus-bone-btn" class="primary-btn">Focus Camera on Bone</button>
+          </div>
+        </section>
+
+        <section class="inventory-section">
+          <div class="inventory-header">
+            <h3>Skeletal Inventory</h3>
+            <div class="filter-pills" role="group" aria-label="Filter bone list by preservation status">
+              <button type="button" class="filter-pill" data-filter="all" aria-pressed="true">All</button>
+              <button type="button" class="filter-pill" data-filter="found" aria-pressed="false">Found</button>
+              <button type="button" class="filter-pill" data-filter="speculated" aria-pressed="false">Speculated</button>
+            </div>
+          </div>
+          <ul id="bone-inventory-list" class="bone-inventory-list"></ul>
+        </section>
+      </aside>
+    </div>
+
+    <div id="sr-announcer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
