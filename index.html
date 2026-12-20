@@ -29,6 +29,22 @@
               <selectedcontent></selectedcontent>
             </button>
           </select>
+          <button
+            type="button"
+            id="open-clade-tree-btn"
+            class="icon-btn clade-trigger-btn"
+            aria-haspopup="dialog"
+            aria-controls="clade-tree-dialog"
+          >
+            <svg class="btn-icon" aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="4" cy="10" r="2" />
+              <circle cx="16" cy="4.5" r="2" />
+              <circle cx="16" cy="10" r="2" />
+              <circle cx="16" cy="15.5" r="2" />
+              <path d="M6 10h8M10 10V4.5h4M10 10v5.5h4" />
+            </svg>
+            <span>Clade Tree</span>
+          </button>
         </div>
 
         <fieldset class="segmented-control">
@@ -110,7 +126,18 @@
         <section class="species-card">
           <div class="species-header">
             <h2 id="species-name" class="species-name"></h2>
-            <p id="species-scientific" class="species-scientific"></p>
+            <p class="species-scientific-row">
+              <span id="species-scientific" class="species-scientific"></span>
+              <button
+                type="button"
+                id="sidebar-clade-btn"
+                class="clade-inline-btn"
+                title="View this specimen in the clade tree"
+              >
+                <span id="species-clade-text"></span>
+                <span aria-hidden="true">↗</span>
+              </button>
+            </p>
           </div>
 
           <dl class="facts-grid">
@@ -187,6 +214,54 @@
         </section>
       </aside>
     </div>
+
+    <dialog id="clade-tree-dialog" class="clade-dialog" closedby="any" aria-labelledby="clade-dialog-title">
+      <div class="clade-dialog-header">
+        <div class="clade-dialog-heading">
+          <h1 id="clade-dialog-title" class="clade-dialog-title">Tree of Clades</h1>
+          <p id="clade-tree-stats" class="clade-dialog-stats"></p>
+        </div>
+        <div class="clade-dialog-actions">
+          <button type="button" id="clade-expand-all-btn" class="cam-btn">Expand All</button>
+          <button type="button" id="clade-collapse-all-btn" class="cam-btn">Collapse</button>
+          <form method="dialog">
+            <button type="submit" class="icon-btn clade-close-btn" aria-label="Close clade tree">Close</button>
+          </form>
+        </div>
+      </div>
+
+      <div class="clade-toolbar">
+        <div class="clade-search-wrap">
+          <label class="visually-hidden" for="clade-search-input">Search specimens or clades</label>
+          <input
+            type="search"
+            id="clade-search-input"
+            class="clade-search-input"
+            placeholder="Search species, clade, period, or location..."
+            autocomplete="off"
+          />
+        </div>
+
+        <div class="clade-filter-group" role="group" aria-label="Filter specimens in clade tree">
+          <button type="button" class="filter-pill" data-clade-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-pill" data-clade-filter="dinosaurs" aria-pressed="false">Dinosaurs</button>
+          <button type="button" class="filter-pill" data-clade-filter="marine-flying" aria-pressed="false">Marine &amp; Flying</button>
+          <button type="button" class="filter-pill" data-clade-filter="high" aria-pressed="false">&ge;65% Known</button>
+          <button type="button" class="filter-pill" data-clade-filter="sparse" aria-pressed="false">&lt;25% Sparse</button>
+        </div>
+
+        <div class="clade-legend" aria-label="Completeness color key">
+          <span class="legend-item"><span class="swatch swatch-found" aria-hidden="true"></span><span>&ge;70%</span></span>
+          <span class="legend-item"><span class="swatch swatch-partial" aria-hidden="true"></span><span>30–69%</span></span>
+          <span class="legend-item"><span class="swatch swatch-speculated" aria-hidden="true"></span><span>&lt;30%</span></span>
+          <span class="clade-legend-note"><span class="clade-note-badge" aria-hidden="true">?</span> Placement debated</span>
+        </div>
+      </div>
+
+      <div id="clade-tree-container" class="clade-tree-scroll" tabindex="-1"></div>
+
+      <div id="clade-preview-bar" class="clade-preview-bar" aria-live="polite"></div>
+    </dialog>
 
     <div id="sr-announcer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
     <script type="module" src="/src/main.ts"></script>

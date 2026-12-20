@@ -1,6 +1,7 @@
 import { SPECIES_LIST } from './data/species';
 import { DinoScene } from './three/DinoScene';
 import type { BoneRecord, PreservationStatus, SpeciesSpec, ViewMode } from './types/dino';
+import { CladeTreeView } from './ui/cladeTreeView';
 
 const STATUS_LABELS: Record<PreservationStatus, string> = {
   found: 'Found (Fossil)',
@@ -24,12 +25,15 @@ function getEl<T extends HTMLElement>(id: string): T {
 
 const canvasContainer = getEl<HTMLDivElement>('canvas-container');
 const speciesSelect = getEl<HTMLSelectElement>('species-select');
+const openCladeTreeBtn = getEl<HTMLButtonElement>('open-clade-tree-btn');
+const sidebarCladeBtn = getEl<HTMLButtonElement>('sidebar-clade-btn');
 const toggleScaleBtn = getEl<HTMLButtonElement>('toggle-scale-btn');
 const themeToggleBtn = getEl<HTMLButtonElement>('theme-toggle-btn');
 const resetCamBtn = getEl<HTMLButtonElement>('reset-cam-btn');
 
 const speciesNameEl = getEl<HTMLHeadingElement>('species-name');
-const speciesSciEl = getEl<HTMLParagraphElement>('species-scientific');
+const speciesSciEl = getEl<HTMLSpanElement>('species-scientific');
+const speciesCladeTextEl = getEl<HTMLSpanElement>('species-clade-text');
 const factPeriodEl = getEl<HTMLElement>('fact-period');
 const factLengthEl = getEl<HTMLElement>('fact-length');
 const factMassEl = getEl<HTMLElement>('fact-mass');
@@ -93,6 +97,15 @@ const scene = new DinoScene(canvasContainer, {
   },
 });
 
+const cladeTreeView = new CladeTreeView({
+  speciesList: SPECIES_LIST,
+  onSelectSpecies: (speciesId) => {
+    speciesSelect.value = speciesId;
+    loadSpeciesById(speciesId);
+  },
+  onAnnounce: announce,
+});
+
 function announce(message: string): void {
   srAnnouncer.textContent = '';
   requestAnimationFrame(() => {
@@ -120,7 +133,8 @@ function applyStatusPill(el: HTMLElement, status: PreservationStatus): void {
 function renderSpeciesInfo(sp: SpeciesSpec): void {
   document.title = `${sp.name} | Dinosaur Fossil Completeness 3D Atlas`;
   speciesNameEl.textContent = sp.name;
-  speciesSciEl.textContent = `${sp.scientificName} · ${sp.clade}`;
+  speciesSciEl.textContent = sp.scientificName;
+  speciesCladeTextEl.textContent = sp.clade;
   factPeriodEl.textContent = sp.period;
   factLengthEl.textContent = `${sp.lengthMeters} m (${sp.heightMeters} m tall)`;
   factMassEl.textContent = sp.massTonnes;
@@ -228,6 +242,7 @@ function loadSpeciesById(speciesId: string): void {
   selectedBoneId = null;
   hoverTooltip.hidden = true;
   scene.loadSpecies(found);
+  cladeTreeView.setActiveSpecies(found.id);
   renderSpeciesInfo(found);
   renderBoneDetail(null);
   renderInventoryList();
@@ -240,6 +255,14 @@ function loadSpeciesById(speciesId: string): void {
 // Event Listeners
 speciesSelect.addEventListener('change', () => {
   loadSpeciesById(speciesSelect.value);
+});
+
+openCladeTreeBtn.addEventListener('click', () => {
+  cladeTreeView.open(currentSpecies.id);
+});
+
+sidebarCladeBtn.addEventListener('click', () => {
+  cladeTreeView.open(currentSpecies.id);
 });
 
 for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-view-mode]')) {
@@ -308,6 +331,10 @@ for (const pill of document.querySelectorAll<HTMLButtonElement>('[data-filter]')
 }
 
 window.addEventListener('keydown', (e) => {
+  const cladeDialog = document.getElementById('clade-tree-dialog');
+  if (cladeDialog instanceof HTMLDialogElement && cladeDialog.open) {
+    return;
+  }
   if (e.key === 'Escape' && selectedBoneId) {
     selectBone(null, false);
   }
