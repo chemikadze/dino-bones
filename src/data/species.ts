@@ -2312,3 +2312,9 @@ export const SPECIES_LIST: SpeciesSpec[] = [
   ...SPECIES_PACK_6,
   ...SPECIES_PACK_7,
 ];
+
+export function getWikipediaUrl(species: SpeciesSpec): string {
+  if (species.wikipediaUrl) return species.wikipediaUrl;
+  const genus = species.scientificName.trim().split(/\s+/)[0];
+  return `https://en.wikipedia.org/wiki/${encodeURIComponent(genus)}`;
+}

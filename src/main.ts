@@ -1,4 +1,4 @@
-import { SPECIES_LIST } from './data/species';
+import { getWikipediaUrl, SPECIES_LIST } from './data/species';
 import { DinoScene } from './three/DinoScene';
 import type { BoneRecord, PreservationStatus, SpeciesSpec, ViewMode } from './types/dino';
 import { CladeTreeView } from './ui/cladeTreeView';
@@ -43,6 +43,7 @@ const completenessFillEl = getEl<HTMLDivElement>('completeness-fill');
 const completenessCountsEl = getEl<HTMLParagraphElement>('completeness-counts');
 const speciesSummaryEl = getEl<HTMLParagraphElement>('species-summary');
 const speciesSpecimenEl = getEl<HTMLParagraphElement>('species-specimen');
+const speciesWikiLinkEl = getEl<HTMLAnchorElement>('species-wiki-link');
 
 const boneDetailCard = getEl<HTMLElement>('bone-detail-card');
 const boneDetailEmpty = getEl<HTMLDivElement>('bone-detail-empty');
@@ -151,6 +152,8 @@ function renderSpeciesInfo(sp: SpeciesSpec): void {
   completenessCountsEl.textContent = `${sp.completenessLabel} · ${foundCount} found, ${partialCount} partial, ${specCount} speculated regions`;
   speciesSummaryEl.textContent = sp.summary;
   speciesSpecimenEl.textContent = `Reference: ${sp.primarySpecimen}`;
+  speciesWikiLinkEl.href = getWikipediaUrl(sp);
+  speciesWikiLinkEl.setAttribute('aria-label', `Read about ${sp.name} on Wikipedia (opens in a new tab)`);
 }
 
 function renderBoneDetail(boneId: string | null): void {

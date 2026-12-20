@@ -149,6 +149,8 @@ export interface SpeciesSpec {
   completenessPercent: number;
   completenessLabel: string;
   primarySpecimen: string;
+  /** Optional explicit Wikipedia article URL; defaults to the genus page derived from scientificName. */
+  wikipediaUrl?: string;
   summary: string;
   bodyPlan: BodyPlanType;
   sauropodStyle?: 'titanosaur' | 'diplodocid' | 'brachiosaur';

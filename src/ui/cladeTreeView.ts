@@ -1,4 +1,5 @@
 import { buildCompleteCladeTree, type CladeNode } from '../data/cladeTree';
+import { getWikipediaUrl } from '../data/species';
 import type { SpeciesSpec } from '../types/dino';
 
 type CladeFilter = 'all' | 'dinosaurs' | 'marine-flying' | 'high' | 'sparse';
@@ -306,6 +307,22 @@ export class CladeTreeView {
 
     meta.append(titleLine, details);
 
+    const actions = document.createElement('div');
+    actions.className = 'clade-preview-actions';
+
+    const wikiLink = document.createElement('a');
+    wikiLink.className = 'wiki-link wiki-link-bar';
+    wikiLink.href = getWikipediaUrl(sp);
+    wikiLink.target = '_blank';
+    wikiLink.rel = 'noopener noreferrer';
+    wikiLink.setAttribute('aria-label', `Read about ${sp.name} on Wikipedia (opens in a new tab)`);
+    const wikiText = document.createElement('span');
+    wikiText.textContent = 'Wikipedia';
+    const wikiArrow = document.createElement('span');
+    wikiArrow.setAttribute('aria-hidden', 'true');
+    wikiArrow.textContent = '↗';
+    wikiLink.append(wikiText, wikiArrow);
+
     const actionBtn = document.createElement('button');
     actionBtn.type = 'button';
     actionBtn.className = 'clade-load-btn';
@@ -317,7 +334,8 @@ export class CladeTreeView {
       this.close();
     });
 
-    this.previewBar.append(meta, actionBtn);
+    actions.append(wikiLink, actionBtn);
+    this.previewBar.append(meta, actions);
   }
 
   private renderSpecimenItem(sp: SpeciesSpec): HTMLLIElement {
