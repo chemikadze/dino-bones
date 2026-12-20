@@ -1018,6 +1018,429 @@ export function buildSkullAndJaw(
     const jawMesh = new THREE.Mesh(jawGeo, jawMat);
     registerJaw(jawMesh);
     jawGroup.add(jawMesh);
+  } else if (bodyPlan === 'hadrosaur-parasaurolophus') {
+    // Parasaurolophus: elongated flared duck-bill snout + iconic long swept-back hollow crest tube!
+    const craniumShape = new THREE.Shape();
+    craniumShape.moveTo(-0.42 * sx, -0.04 * sy);
+    craniumShape.lineTo(-0.42 * sx, 0.38 * sy);
+    craniumShape.quadraticCurveTo(-0.18 * sx, 0.42 * sy, 0.14 * sx, 0.22 * sy);
+    craniumShape.quadraticCurveTo(0.42 * sx, 0.16 * sy, 0.56 * sx, 0.04 * sy);
+    craniumShape.lineTo(0.56 * sx, -0.08 * sy);
+    craniumShape.quadraticCurveTo(0.32 * sx, -0.1 * sy, 0.16 * sx, -0.06 * sy);
+    craniumShape.lineTo(-0.38 * sx, -0.06 * sy);
+    craniumShape.closePath();
+
+    const orbit = new THREE.Path();
+    orbit.absellipse(-0.18 * sx, 0.18 * sy, 0.075 * sx, 0.095 * sy, 0, Math.PI * 2, true, 0);
+    craniumShape.holes.push(orbit);
+
+    const naris = new THREE.Path();
+    naris.absellipse(0.28 * sx, 0.05 * sy, 0.11 * sx, 0.05 * sy, 0, Math.PI * 2, true, 0);
+    craniumShape.holes.push(naris);
+
+    const skullGeo = new THREE.ExtrudeGeometry(craniumShape, {
+      depth: 0.48 * sz,
+      bevelEnabled: true,
+      bevelThickness: 0.05 * sz,
+      bevelSize: 0.03 * sy,
+      bevelSegments: 2,
+    });
+    skullGeo.translate(0, 0, -0.24 * sz);
+    const skullMesh = new THREE.Mesh(skullGeo, skullMat);
+    registerSkull(skullMesh);
+    skullGroup.add(skullMesh);
+
+    // Flared duck-bill tip (premaxilla expansion)
+    const billGeo = new THREE.SphereGeometry(0.16 * sx, 12, 10);
+    billGeo.scale(1.15, 0.42, (1.15 * sz) / sx);
+    const billMesh = new THREE.Mesh(billGeo, skullMat);
+    billMesh.position.set(0.5 * sx, -0.01 * sy, 0);
+    registerSkull(billMesh);
+    skullGroup.add(billMesh);
+
+    // Iconic long curved hollow cranial crest sweeping dramatically back and down!
+    const crestCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0.24 * sx, 0.16 * sy, 0),
+      new THREE.Vector3(-0.08 * sx, 0.46 * sy, 0),
+      new THREE.Vector3(-0.56 * sx, 0.72 * sy, 0),
+      new THREE.Vector3(-1.02 * sx, 0.78 * sy, 0),
+      new THREE.Vector3(-1.32 * sx, 0.64 * sy, 0),
+    ]);
+    const crestGeo = createTaperedTubeGeometry(crestCurve, 22, 0.088 * sy, 0.068 * sy, 10);
+    crestGeo.scale(1, 1.35, 0.62);
+    const crestMesh = new THREE.Mesh(crestGeo, skullMat);
+    registerSkull(crestMesh);
+    skullGroup.add(crestMesh);
+
+    // Mandible with subtle predentary scoop
+    const jawShape = new THREE.Shape();
+    jawShape.moveTo(-0.38 * sx, -0.08 * sy);
+    jawShape.lineTo(0.48 * sx, -0.09 * sy);
+    jawShape.lineTo(0.52 * sx, -0.16 * sy);
+    jawShape.lineTo(0.44 * sx, -0.22 * sy);
+    jawShape.lineTo(-0.34 * sx, -0.23 * sy);
+    jawShape.closePath();
+
+    const jawGeo = new THREE.ExtrudeGeometry(jawShape, {
+      depth: 0.42 * sz,
+      bevelEnabled: true,
+      bevelThickness: 0.04 * sz,
+      bevelSize: 0.025 * sy,
+      bevelSegments: 2,
+    });
+    jawGeo.translate(0, 0, -0.21 * sz);
+    const jawMesh = new THREE.Mesh(jawGeo, jawMat);
+    registerJaw(jawMesh);
+    jawGroup.add(jawMesh);
+  } else if (bodyPlan === 'theropod-dromaeosaur') {
+    // Velociraptor: low, long, narrow skull with concave upturned snout & fine serrated teeth
+    const craniumShape = new THREE.Shape();
+    craniumShape.moveTo(-0.46 * sx, -0.04 * sy);
+    craniumShape.lineTo(-0.46 * sx, 0.34 * sy);
+    craniumShape.lineTo(-0.14 * sx, 0.32 * sy);
+    craniumShape.quadraticCurveTo(0.18 * sx, 0.14 * sy, 0.54 * sx, 0.11 * sy);
+    craniumShape.lineTo(0.53 * sx, -0.05 * sy);
+    craniumShape.lineTo(-0.42 * sx, -0.06 * sy);
+    craniumShape.closePath();
+
+    const orbit = new THREE.Path();
+    orbit.absellipse(-0.2 * sx, 0.16 * sy, 0.09 * sx, 0.105 * sy, 0, Math.PI * 2, true, 0);
+    craniumShape.holes.push(orbit);
+
+    const antorbital = new THREE.Path();
+    antorbital.absellipse(0.06 * sx, 0.11 * sy, 0.12 * sx, 0.075 * sy, 0, Math.PI * 2, true, 0);
+    craniumShape.holes.push(antorbital);
+
+    const skullGeo = new THREE.ExtrudeGeometry(craniumShape, {
+      depth: 0.44 * sz,
+      bevelEnabled: true,
+      bevelThickness: 0.04 * sz,
+      bevelSize: 0.025 * sy,
+      bevelSegments: 2,
+    });
+    skullGeo.translate(0, 0, -0.22 * sz);
+    const skullMesh = new THREE.Mesh(skullGeo, skullMat);
+    registerSkull(skullMesh);
+    skullGroup.add(skullMesh);
+
+    for (let i = 0; i < 10; i++) {
+      const t = i / 9;
+      const toothGeo = new THREE.ConeGeometry(0.011 * sx, 0.08 * sy, 5);
+      toothGeo.rotateX(Math.PI);
+      for (const side of [-1, 1]) {
+        const tooth = new THREE.Mesh(toothGeo, skullMat);
+        tooth.position.set((-0.02 + t * 0.5) * sx, -0.07 * sy, side * 0.16 * sz);
+        tooth.rotation.z = -0.18;
+        registerSkull(tooth);
+        skullGroup.add(tooth);
+      }
+    }
+
+    const jawShape = new THREE.Shape();
+    jawShape.moveTo(-0.44 * sx, -0.07 * sy);
+    jawShape.lineTo(0.51 * sx, -0.06 * sy);
+    jawShape.lineTo(0.49 * sx, -0.15 * sy);
+    jawShape.lineTo(-0.4 * sx, -0.18 * sy);
+    jawShape.closePath();
+
+    const jawGeo = new THREE.ExtrudeGeometry(jawShape, {
+      depth: 0.36 * sz,
+      bevelEnabled: true,
+      bevelThickness: 0.03 * sz,
+      bevelSize: 0.02 * sy,
+      bevelSegments: 2,
+    });
+    jawGeo.translate(0, 0, -0.18 * sz);
+    const jawMesh = new THREE.Mesh(jawGeo, jawMat);
+    jawMesh.rotation.z = -0.14;
+    registerJaw(jawMesh);
+    jawGroup.add(jawMesh);
+  } else if (bodyPlan === 'theropod-therizinosaur') {
+    // Therizinosaurus: small, slender herbivore skull with toothless downturned beak & huge orbit
+    const craniumShape = new THREE.Shape();
+    craniumShape.moveTo(-0.44 * sx, -0.04 * sy);
+    craniumShape.lineTo(-0.44 * sx, 0.36 * sy);
+    craniumShape.quadraticCurveTo(-0.12 * sx, 0.4 * sy, 0.24 * sx, 0.24 * sy);
+    craniumShape.lineTo(0.52 * sx, 0.05 * sy);
+    craniumShape.lineTo(0.48 * sx, -0.12 * sy);
+    craniumShape.lineTo(0.32 * sx, -0.05 * sy);
+    craniumShape.lineTo(-0.4 * sx, -0.06 * sy);
+    craniumShape.closePath();
+
+    const orbit = new THREE.Path();
+    orbit.absellipse(-0.14 * sx, 0.19 * sy, 0.11 * sx, 0.11 * sy, 0, Math.PI * 2, true, 0);
+    craniumShape.holes.push(orbit);
+
+    const antorbital = new THREE.Path();
+    antorbital.absellipse(0.12 * sx, 0.14 * sy, 0.11 * sx, 0.075 * sy, 0, Math.PI * 2, true, 0);
+    craniumShape.holes.push(antorbital);
+
+    const skullGeo = new THREE.ExtrudeGeometry(craniumShape, {
+      depth: 0.44 * sz,
+      bevelEnabled: true,
+      bevelThickness: 0.045 * sz,
+      bevelSize: 0.025 * sy,
+      bevelSegments: 2,
+    });
+    skullGeo.translate(0, 0, -0.22 * sz);
+    const skullMesh = new THREE.Mesh(skullGeo, skullMat);
+    registerSkull(skullMesh);
+    skullGroup.add(skullMesh);
+
+    const jawShape = new THREE.Shape();
+    jawShape.moveTo(-0.4 * sx, -0.09 * sy);
+    jawShape.lineTo(0.44 * sx, -0.1 * sy);
+    jawShape.lineTo(0.48 * sx, -0.18 * sy);
+    jawShape.lineTo(0.38 * sx, -0.23 * sy);
+    jawShape.lineTo(-0.36 * sx, -0.22 * sy);
+    jawShape.closePath();
+
+    const jawGeo = new THREE.ExtrudeGeometry(jawShape, {
+      depth: 0.36 * sz,
+      bevelEnabled: true,
+      bevelThickness: 0.035 * sz,
+      bevelSize: 0.02 * sy,
+      bevelSegments: 2,
+    });
+    jawGeo.translate(0, 0, -0.18 * sz);
+    const jawMesh = new THREE.Mesh(jawGeo, jawMat);
+    registerJaw(jawMesh);
+    jawGroup.add(jawMesh);
+  } else if (bodyPlan === 'theropod-allosaur') {
+    // Allosaurus: sleek lighter carnosaur skull with iconic paired lacrimal brow hornlets
+    const craniumShape = new THREE.Shape();
+    craniumShape.moveTo(-0.48 * sx, -0.05 * sy);
+    craniumShape.lineTo(-0.48 * sx, 0.44 * sy);
+    craniumShape.lineTo(-0.12 * sx, 0.43 * sy);
+    craniumShape.quadraticCurveTo(0.24 * sx, 0.34 * sy, 0.51 * sx, 0.14 * sy);
+    craniumShape.lineTo(0.49 * sx, -0.07 * sy);
+    craniumShape.lineTo(-0.44 * sx, -0.08 * sy);
+    craniumShape.closePath();
+
+    const temporal = new THREE.Path();
+    temporal.absellipse(-0.34 * sx, 0.22 * sy, 0.075 * sx, 0.12 * sy, 0, Math.PI * 2, true, 0);
+    craniumShape.holes.push(temporal);
+
+    const orbit = new THREE.Path();
+    orbit.absellipse(-0.14 * sx, 0.22 * sy, 0.08 * sx, 0.12 * sy, 0, Math.PI * 2, true, 0);
+    craniumShape.holes.push(orbit);
+
+    const antorbital = new THREE.Path();
+    antorbital.absellipse(0.11 * sx, 0.16 * sy, 0.125 * sx, 0.1 * sy, 0, Math.PI * 2, true, 0);
+    craniumShape.holes.push(antorbital);
+
+    const skullGeo = new THREE.ExtrudeGeometry(craniumShape, {
+      depth: 0.52 * sz,
+      bevelEnabled: true,
+      bevelThickness: 0.055 * sz,
+      bevelSize: 0.032 * sy,
+      bevelSegments: 2,
+    });
+    skullGeo.translate(0, 0, -0.26 * sz);
+    const skullMesh = new THREE.Mesh(skullGeo, skullMat);
+    registerSkull(skullMesh);
+    skullGroup.add(skullMesh);
+
+    // Paired lacrimal brow horns / ridges above eyes
+    for (const side of [1, -1] as const) {
+      const browCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-0.08 * sx, 0.37 * sy, side * 0.24 * sz),
+        new THREE.Vector3(0.02 * sx, 0.5 * sy, side * 0.24 * sz),
+        new THREE.Vector3(0.16 * sx, 0.43 * sy, side * 0.21 * sz),
+      ]);
+      const browGeo = createTaperedTubeGeometry(browCurve, 10, 0.05 * sx, 0.022 * sx, 7);
+      const browMesh = new THREE.Mesh(browGeo, skullMat);
+      registerSkull(browMesh);
+      skullGroup.add(browMesh);
+    }
+
+    // Serrated blade-like teeth
+    for (let i = 0; i < 9; i++) {
+      const t = i / 8;
+      const toothLen = (0.115 - Math.abs(t - 0.5) * 0.04) * sy;
+      const toothGeo = new THREE.ConeGeometry(0.016 * sx, toothLen, 5);
+      toothGeo.rotateX(Math.PI);
+      for (const side of [-1, 1]) {
+        const tooth = new THREE.Mesh(toothGeo, skullMat);
+        tooth.position.set((-0.02 + t * 0.47) * sx, -0.095 * sy, side * 0.19 * sz);
+        tooth.rotation.z = -0.14;
+        registerSkull(tooth);
+        skullGroup.add(tooth);
+      }
+    }
+
+    const jawShape = new THREE.Shape();
+    jawShape.moveTo(-0.44 * sx, -0.09 * sy);
+    jawShape.lineTo(0.46 * sx, -0.11 * sy);
+    jawShape.lineTo(0.43 * sx, -0.24 * sy);
+    jawShape.quadraticCurveTo(0, -0.29 * sy, -0.4 * sx, -0.25 * sy);
+    jawShape.closePath();
+
+    const jawFenestra = new THREE.Path();
+    jawFenestra.absellipse(-0.18 * sx, -0.18 * sy, 0.09 * sx, 0.04 * sy, 0, Math.PI * 2, true, 0);
+    jawShape.holes.push(jawFenestra);
+
+    const jawGeo = new THREE.ExtrudeGeometry(jawShape, {
+      depth: 0.44 * sz,
+      bevelEnabled: true,
+      bevelThickness: 0.04 * sz,
+      bevelSize: 0.025 * sy,
+      bevelSegments: 2,
+    });
+    jawGeo.translate(0, 0, -0.22 * sz);
+    const jawMesh = new THREE.Mesh(jawGeo, jawMat);
+    jawMesh.rotation.z = -0.15;
+    jawMesh.position.set(-0.03 * sx, -0.03 * sy, 0);
+    registerJaw(jawMesh);
+    jawGroup.add(jawMesh);
+  } else if (bodyPlan === 'theropod-abelisaur') {
+    // Carnotaurus: extraordinarily deep, short blunt bulldog skull with iconic paired bull horns!
+    const craniumShape = new THREE.Shape();
+    craniumShape.moveTo(-0.46 * sx, -0.06 * sy);
+    craniumShape.lineTo(-0.46 * sx, 0.54 * sy);
+    craniumShape.quadraticCurveTo(-0.06 * sx, 0.56 * sy, 0.3 * sx, 0.48 * sy);
+    craniumShape.quadraticCurveTo(0.5 * sx, 0.38 * sy, 0.48 * sx, 0.06 * sy);
+    craniumShape.lineTo(0.44 * sx, -0.08 * sy);
+    craniumShape.lineTo(-0.42 * sx, -0.09 * sy);
+    craniumShape.closePath();
+
+    const temporal = new THREE.Path();
+    temporal.absellipse(-0.31 * sx, 0.28 * sy, 0.075 * sx, 0.14 * sy, 0, Math.PI * 2, true, 0);
+    craniumShape.holes.push(temporal);
+
+    const orbit = new THREE.Path();
+    orbit.absellipse(-0.1 * sx, 0.34 * sy, 0.068 * sx, 0.12 * sy, 0, Math.PI * 2, true, 0);
+    craniumShape.holes.push(orbit);
+
+    const antorbital = new THREE.Path();
+    antorbital.absellipse(0.14 * sx, 0.22 * sy, 0.1 * sx, 0.11 * sy, 0, Math.PI * 2, true, 0);
+    craniumShape.holes.push(antorbital);
+
+    const skullGeo = new THREE.ExtrudeGeometry(craniumShape, {
+      depth: 0.62 * sz,
+      bevelEnabled: true,
+      bevelThickness: 0.06 * sz,
+      bevelSize: 0.038 * sy,
+      bevelSegments: 2,
+    });
+    skullGeo.translate(0, 0, -0.31 * sz);
+    const skullMesh = new THREE.Mesh(skullGeo, skullMat);
+    registerSkull(skullMesh);
+    skullGroup.add(skullMesh);
+
+    // Signature paired stout bull-like frontal horns projecting sideways & upward!
+    for (const side of [1, -1] as const) {
+      const hornCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-0.08 * sx, 0.48 * sy, side * 0.24 * sz),
+        new THREE.Vector3(-0.04 * sx, 0.66 * sy, side * 0.48 * sz),
+        new THREE.Vector3(0.02 * sx, 0.8 * sy, side * 0.72 * sz),
+      ]);
+      const hornGeo = createTaperedTubeGeometry(hornCurve, 12, 0.095 * sx, 0.018 * sx, 8);
+      const hornMesh = new THREE.Mesh(hornGeo, skullMat);
+      registerSkull(hornMesh);
+      skullGroup.add(hornMesh);
+    }
+
+    for (let i = 0; i < 8; i++) {
+      const t = i / 7;
+      const toothGeo = new THREE.ConeGeometry(0.016 * sx, 0.1 * sy, 5);
+      toothGeo.rotateX(Math.PI);
+      for (const side of [-1, 1]) {
+        const tooth = new THREE.Mesh(toothGeo, skullMat);
+        tooth.position.set((-0.02 + t * 0.42) * sx, -0.1 * sy, side * 0.23 * sz);
+        tooth.rotation.z = -0.1;
+        registerSkull(tooth);
+        skullGroup.add(tooth);
+      }
+    }
+
+    const jawShape = new THREE.Shape();
+    jawShape.moveTo(-0.42 * sx, -0.1 * sy);
+    jawShape.lineTo(0.42 * sx, -0.12 * sy);
+    jawShape.lineTo(0.39 * sx, -0.26 * sy);
+    jawShape.lineTo(-0.38 * sx, -0.27 * sy);
+    jawShape.closePath();
+
+    const jawGeo = new THREE.ExtrudeGeometry(jawShape, {
+      depth: 0.54 * sz,
+      bevelEnabled: true,
+      bevelThickness: 0.045 * sz,
+      bevelSize: 0.028 * sy,
+      bevelSegments: 2,
+    });
+    jawGeo.translate(0, 0, -0.27 * sz);
+    const jawMesh = new THREE.Mesh(jawGeo, jawMat);
+    jawMesh.rotation.z = -0.14;
+    jawMesh.position.set(-0.02 * sx, -0.02 * sy, 0);
+    registerJaw(jawMesh);
+    jawGroup.add(jawMesh);
+  } else if (bodyPlan === 'sauropodomorph-plateosaurus') {
+    // Plateosaurus: elongated low basal sauropodomorph skull with slightly downturned dentary & leaf teeth
+    const craniumShape = new THREE.Shape();
+    craniumShape.moveTo(-0.46 * sx, -0.04 * sy);
+    craniumShape.lineTo(-0.46 * sx, 0.36 * sy);
+    craniumShape.quadraticCurveTo(-0.08 * sx, 0.38 * sy, 0.28 * sx, 0.24 * sy);
+    craniumShape.lineTo(0.54 * sx, 0.1 * sy);
+    craniumShape.lineTo(0.52 * sx, -0.08 * sy);
+    craniumShape.lineTo(-0.42 * sx, -0.07 * sy);
+    craniumShape.closePath();
+
+    const orbit = new THREE.Path();
+    orbit.absellipse(-0.18 * sx, 0.18 * sy, 0.095 * sx, 0.1 * sy, 0, Math.PI * 2, true, 0);
+    craniumShape.holes.push(orbit);
+
+    const antorbital = new THREE.Path();
+    antorbital.absellipse(0.08 * sx, 0.14 * sy, 0.1 * sx, 0.07 * sy, 0, Math.PI * 2, true, 0);
+    craniumShape.holes.push(antorbital);
+
+    const naris = new THREE.Path();
+    naris.absellipse(0.36 * sx, 0.1 * sy, 0.06 * sx, 0.045 * sy, 0, Math.PI * 2, true, 0);
+    craniumShape.holes.push(naris);
+
+    const skullGeo = new THREE.ExtrudeGeometry(craniumShape, {
+      depth: 0.48 * sz,
+      bevelEnabled: true,
+      bevelThickness: 0.045 * sz,
+      bevelSize: 0.03 * sy,
+      bevelSegments: 2,
+    });
+    skullGeo.translate(0, 0, -0.24 * sz);
+    const skullMesh = new THREE.Mesh(skullGeo, skullMat);
+    registerSkull(skullMesh);
+    skullGroup.add(skullMesh);
+
+    // Small leaf-shaped prosauropod teeth
+    for (let i = 0; i < 8; i++) {
+      const t = i / 7;
+      const toothGeo = new THREE.ConeGeometry(0.014 * sx, 0.06 * sy, 5);
+      toothGeo.rotateX(Math.PI);
+      for (const side of [-1, 1]) {
+        const tooth = new THREE.Mesh(toothGeo, skullMat);
+        tooth.position.set((-0.02 + t * 0.48) * sx, -0.08 * sy, side * 0.18 * sz);
+        registerSkull(tooth);
+        skullGroup.add(tooth);
+      }
+    }
+
+    const jawShape = new THREE.Shape();
+    jawShape.moveTo(-0.42 * sx, -0.09 * sy);
+    jawShape.lineTo(0.46 * sx, -0.1 * sy);
+    jawShape.lineTo(0.5 * sx, -0.19 * sy);
+    jawShape.lineTo(0.42 * sx, -0.24 * sy);
+    jawShape.lineTo(-0.38 * sx, -0.22 * sy);
+    jawShape.closePath();
+
+    const jawGeo = new THREE.ExtrudeGeometry(jawShape, {
+      depth: 0.42 * sz,
+      bevelEnabled: true,
+      bevelThickness: 0.038 * sz,
+      bevelSize: 0.022 * sy,
+      bevelSegments: 2,
+    });
+    jawGeo.translate(0, 0, -0.21 * sz);
+    const jawMesh = new THREE.Mesh(jawGeo, jawMat);
+    registerJaw(jawMesh);
+    jawGroup.add(jawMesh);
   } else {
     // Tyrannosaur: deep, massive, wide-back bone-crushing skull with big fenestrae
     const craniumShape = new THREE.Shape();

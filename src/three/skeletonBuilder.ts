@@ -257,11 +257,11 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
   headPivot.position.copy(headPos).add(
     new THREE.Vector3(species.skullScale[0] * 0.35, bodyPlan === 'sauropod' ? -0.1 : isAquatic ? 0.0 : 0.05, 0),
   );
-  // Slight downward head tilt for sauropods/ceratopsians/stegosaurs, horizontal poise for aquatic/theropods
+  // Slight downward head tilt for sauropods/ceratopsians/stegosaurs/hadrosaurs, horizontal poise for aquatic/theropods
   headPivot.rotation.z =
     bodyPlan === 'sauropod' || bodyPlan === 'stegosaur'
       ? -0.22
-      : isCeratopsian
+      : isCeratopsian || bodyPlan === 'hadrosaur-parasaurolophus' || bodyPlan === 'sauropodomorph-plateosaurus'
         ? -0.1
         : isAquatic
           ? 0.0
@@ -275,7 +275,7 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
   const hipY = limbs.hipHeight;
   const hipW = limbs.hipWidth;
 
-  const iliumScale = bodyPlan === 'sauropod' ? 2.1 : Math.max(0.45, hipY * 0.52);
+  const iliumScale = bodyPlan === 'sauropod' ? 2.1 : Math.max(0.22, hipY * 0.52);
   const iliumGeo = createIliumGeometry(iliumScale, iliumScale * 0.82, iliumScale * 0.11);
   for (const side of [1, -1] as const) {
     const iliumMesh = new THREE.Mesh(iliumGeo, getMaterial('ilium'));
@@ -361,18 +361,20 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
       );
       footPos = new THREE.Vector3(ankle.x + limbs.footLength * 0.18, Math.max(0.03, limbs.footLength * 0.12), z);
     } else {
-      // Digitigrade theropod leg (femur angled forward, tibia angled back, metatarsus forward to toes)
-      const stride = side === 1 ? 0.38 : -0.42;
-      const femurAngle = 0.42 + stride * 0.32;
+      // Digitigrade bipedal leg (femur angled forward, tibia angled back, metatarsus forward to toes)
+      const femurAngle = 0.42 + (side === 1 ? 0.12 : -0.13);
       knee = new THREE.Vector3(
         hipX + Math.sin(femurAngle) * limbs.femurLength,
         hipY - Math.cos(femurAngle) * limbs.femurLength,
         z,
       );
-      const tibiaDrop = knee.y - 0.52;
-      const tibiaDx = -Math.sqrt(Math.max(0.05, limbs.tibiaLength * limbs.tibiaLength - tibiaDrop * tibiaDrop));
-      ankle = new THREE.Vector3(knee.x + tibiaDx * 0.88, 0.52, z);
-      footPos = new THREE.Vector3(ankle.x + 0.36, 0.1, z);
+      const ankleY = Math.min(0.52, Math.max(0.14, hipY * 0.22));
+      const tibiaDrop = Math.max(0.01, knee.y - ankleY);
+      const tibiaDx = -Math.sqrt(Math.max(0.002, limbs.tibiaLength * limbs.tibiaLength - tibiaDrop * tibiaDrop));
+      ankle = new THREE.Vector3(knee.x + tibiaDx * 0.88, ankleY, z);
+      const footXOffset = Math.min(0.36, limbs.footLength * 0.72);
+      const footY = Math.min(0.1, Math.max(0.02, hipY * 0.045));
+      footPos = new THREE.Vector3(ankle.x + footXOffset, footY, z);
     }
 
     // Femur
@@ -433,27 +435,47 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
       registerMesh(pesId, metaMesh);
       root.add(metaMesh);
 
+      const toeEndY = Math.min(0.04, Math.max(0.012, hipY * 0.025));
       for (const toeAngle of [-0.36, 0, 0.36]) {
+        const isSickleToe =
+          bodyPlan === 'theropod-dromaeosaur' && Math.sign(toeAngle) === -side;
         const toeLen = limbs.footLength * (toeAngle === 0 ? 0.68 : 0.56);
         const toeGeo = createLongBoneGeometry(toeLen, limbs.fibulaRadius * 0.55, 1.25);
         const toe = new THREE.Mesh(toeGeo, pesMat);
         const toeEnd = new THREE.Vector3(
-          footPos.x + Math.cos(toeAngle) * toeLen,
-          0.04,
+          footPos.x + Math.cos(toeAngle) * toeLen * (isSickleToe ? 0.65 : 1),
+          isSickleToe ? toeEndY + limbs.footLength * 0.32 : toeEndY,
           z + Math.sin(toeAngle) * toeLen,
         );
         orientAlongVector(toe, footPos, toeEnd);
         registerMesh(pesId, toe);
         root.add(toe);
 
-        // Claw ungual
-        const clawGeo = new THREE.ConeGeometry(limbs.fibulaRadius * 0.48, toeLen * 0.36, 6);
-        clawGeo.rotateZ(-Math.PI / 2);
-        const claw = new THREE.Mesh(clawGeo, pesMat);
-        claw.position.copy(toeEnd).add(new THREE.Vector3(Math.cos(toeAngle) * toeLen * 0.14, 0, Math.sin(toeAngle) * toeLen * 0.14));
-        claw.rotation.y = -toeAngle;
-        registerMesh(pesId, claw);
-        root.add(claw);
+        if (isSickleToe) {
+          // Iconic raised curved dromaeosaur killing sickle claw (digit II)
+          const sickleCurve = new THREE.CatmullRomCurve3([
+            toeEnd.clone(),
+            toeEnd.clone().add(new THREE.Vector3(limbs.footLength * 0.16, limbs.footLength * 0.2, 0)),
+            toeEnd.clone().add(new THREE.Vector3(limbs.footLength * 0.34, limbs.footLength * 0.06, 0)),
+            toeEnd.clone().add(new THREE.Vector3(limbs.footLength * 0.32, -limbs.footLength * 0.18, 0)),
+          ]);
+          const sickleGeo = createTaperedTubeGeometry(sickleCurve, 12, limbs.fibulaRadius * 0.55, 0.004, 7);
+          const sickleMesh = new THREE.Mesh(sickleGeo, pesMat);
+          registerMesh(pesId, sickleMesh);
+          root.add(sickleMesh);
+        } else {
+          // Claw or blunt ungual
+          const clawGeo =
+            bodyPlan === 'hadrosaur-parasaurolophus'
+              ? new THREE.CylinderGeometry(limbs.fibulaRadius * 0.55, limbs.fibulaRadius * 0.72, toeLen * 0.24, 6)
+              : new THREE.ConeGeometry(limbs.fibulaRadius * 0.48, toeLen * 0.36, 6);
+          clawGeo.rotateZ(-Math.PI / 2);
+          const claw = new THREE.Mesh(clawGeo, pesMat);
+          claw.position.copy(toeEnd).add(new THREE.Vector3(Math.cos(toeAngle) * toeLen * 0.14, 0, Math.sin(toeAngle) * toeLen * 0.14));
+          claw.rotation.y = -toeAngle;
+          registerMesh(pesId, claw);
+          root.add(claw);
+        }
       }
     }
   };
@@ -489,7 +511,11 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
   const buildForelimb = (side: 1 | -1) => {
     const suffix = side === 1 ? 'right' : 'left';
     const z = side * shW;
-    const glenoid = new THREE.Vector3(shX + 0.06, shY - 0.12, z);
+    const glenoid = new THREE.Vector3(
+      shX + Math.min(0.06, shY * 0.04),
+      shY - Math.min(0.12, shY * 0.08),
+      z,
+    );
 
     if (isAquatic) {
       const flipperLen = limbs.humerusLength + limbs.forearmLength;
@@ -594,13 +620,49 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
         registerMesh(manusId, finger);
         root.add(finger);
 
-        const clawLen = fingerLen * 0.52 * limbs.handClawScale;
-        const clawGeo = new THREE.ConeGeometry(limbs.forearmRadius * 0.38 * limbs.handClawScale, clawLen, 6);
-        const claw = new THREE.Mesh(clawGeo, manusMat);
-        claw.position.copy(tip).add(new THREE.Vector3(0.04, -clawLen * 0.35, 0));
-        claw.rotation.z = -2.2;
-        registerMesh(manusId, claw);
-        root.add(claw);
+        if (bodyPlan === 'theropod-therizinosaur') {
+          // Iconic gigantic curved scythe claws (up to ~0.7 m bony cores, ~1 m with keratin!)
+          const scytheLen = fingerLen * (d === 0 ? 1.85 : d === 1 ? 1.55 : 1.25) * limbs.handClawScale;
+          const zCurve = (d - 1) * 0.11 * side;
+          const scytheCurve = new THREE.CatmullRomCurve3([
+            tip.clone(),
+            tip.clone().add(new THREE.Vector3(scytheLen * 0.36, -scytheLen * 0.18, zCurve)),
+            tip.clone().add(new THREE.Vector3(scytheLen * 0.62, -scytheLen * 0.52, zCurve * 1.4)),
+            tip.clone().add(new THREE.Vector3(scytheLen * 0.54, -scytheLen * 0.92, zCurve * 1.2)),
+          ]);
+          const scytheGeo = createTaperedTubeGeometry(scytheCurve, 16, limbs.forearmRadius * 0.46, 0.008, 8);
+          const scytheMesh = new THREE.Mesh(scytheGeo, manusMat);
+          registerMesh(manusId, scytheMesh);
+          root.add(scytheMesh);
+        } else if (bodyPlan === 'sauropodomorph-plateosaurus' && d === 0) {
+          // Enlarged curved grasping thumb claw (pollex)
+          const thumbLen = fingerLen * 0.95 * limbs.handClawScale;
+          const thumbCurve = new THREE.CatmullRomCurve3([
+            tip.clone(),
+            tip.clone().add(new THREE.Vector3(thumbLen * 0.45, -thumbLen * 0.25, -side * thumbLen * 0.22)),
+            tip.clone().add(new THREE.Vector3(thumbLen * 0.62, -thumbLen * 0.62, -side * thumbLen * 0.4)),
+          ]);
+          const thumbGeo = createTaperedTubeGeometry(thumbCurve, 10, limbs.forearmRadius * 0.48, 0.008, 7);
+          const thumbMesh = new THREE.Mesh(thumbGeo, manusMat);
+          registerMesh(manusId, thumbMesh);
+          root.add(thumbMesh);
+        } else if (bodyPlan === 'hadrosaur-parasaurolophus') {
+          // Blunt hoof-like hadrosaur unguals
+          const hoofGeo = new THREE.CylinderGeometry(limbs.forearmRadius * 0.36, limbs.forearmRadius * 0.5, fingerLen * 0.22, 6);
+          const hoof = new THREE.Mesh(hoofGeo, manusMat);
+          hoof.position.copy(tip).add(new THREE.Vector3(0.02, -fingerLen * 0.1, 0));
+          hoof.rotation.z = -1.9;
+          registerMesh(manusId, hoof);
+          root.add(hoof);
+        } else {
+          const clawLen = fingerLen * 0.52 * limbs.handClawScale;
+          const clawGeo = new THREE.ConeGeometry(limbs.forearmRadius * 0.38 * limbs.handClawScale, clawLen, 6);
+          const claw = new THREE.Mesh(clawGeo, manusMat);
+          claw.position.copy(tip).add(new THREE.Vector3(Math.min(0.04, clawLen * 0.25), -clawLen * 0.35, 0));
+          claw.rotation.z = -2.2;
+          registerMesh(manusId, claw);
+          root.add(claw);
+        }
       }
     }
   };
@@ -742,17 +804,17 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
     metalness: 0.75,
     roughness: 0.35,
   });
-  const poleScale = Math.max(0.32, Math.min(1, hipY / 2.6));
+  const poleScale = Math.max(0.22, Math.min(1, hipY / 2.6));
   const stanchions: [number, number][] = [
-    [hipX, hipY - 0.05],
-    [shX - (isQuadruped ? 0.12 : 0.4), shY + (isQuadruped ? 0.2 : 0.45)],
+    [hipX, hipY - Math.min(0.05, hipY * 0.04)],
+    [shX - (isQuadruped ? 0.12 : Math.min(0.4, hipY * 0.18)), shY + (isQuadruped ? 0.2 : Math.min(0.45, hipY * 0.18))],
   ];
   if (bodyPlan === 'sauropod') {
     stanchions.push([spine.neckPoints[2][0], spine.neckPoints[2][1] - 0.1]);
     stanchions.push([spine.tailPoints[2][0], spine.tailPoints[2][1] - 0.1]);
   }
   for (const [sxPos, topY] of stanchions) {
-    const safeTop = Math.max(0.25, topY);
+    const safeTop = Math.max(0.18, topY);
     const poleGeo = new THREE.CylinderGeometry(0.028 * poleScale, 0.04 * poleScale, safeTop, 8);
     const pole = new THREE.Mesh(poleGeo, mountMat);
     pole.position.set(sxPos, safeTop * 0.5, 0);

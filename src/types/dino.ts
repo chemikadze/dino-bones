@@ -4,10 +4,16 @@ export type BoneRegion = 'skull' | 'axial' | 'girdle' | 'forelimb' | 'hindlimb';
 
 export type BodyPlanType =
   | 'sauropod'
+  | 'sauropodomorph-plateosaurus'
   | 'theropod-spinosaur'
   | 'theropod-tyrannosaur'
   | 'theropod-cryolophosaurus'
   | 'theropod-monolophosaurus'
+  | 'theropod-allosaur'
+  | 'theropod-abelisaur'
+  | 'theropod-dromaeosaur'
+  | 'theropod-therizinosaur'
+  | 'hadrosaur-parasaurolophus'
   | 'ceratopsian-triceratops'
   | 'ceratopsian-protoceratops'
   | 'stegosaur'
