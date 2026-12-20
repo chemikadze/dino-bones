@@ -112,6 +112,7 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
     isAnkylosaur;
   const isCeratopsian =
     bodyPlan === 'ceratopsian-triceratops' || bodyPlan === 'ceratopsian-protoceratops';
+  const isTheropod = bodyPlan.startsWith('theropod-');
 
   // 1. SPINAL COLUMN (Cervical, Dorsal, Sacral, Caudal)
   const buildSpineSegment = (
@@ -195,7 +196,13 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
           }
         }
       : undefined,
-    isPterosaur ? 1.04 : bodyPlan === 'plesiosaur-elasmosaur' ? 0.96 : 0.88,
+    isPterosaur
+      ? 1.04
+      : bodyPlan === 'plesiosaur-elasmosaur'
+        ? 0.96
+        : species.sauropodStyle === 'brachiosaur'
+          ? 0.98
+          : 0.88,
   );
 
   // Dorsals (posterior -> anterior)
@@ -273,7 +280,7 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
   );
 
   // Tail (anterior -> posterior tip; note points go from hip backward)
-  const proximalTailCount = Math.round(spine.tailCount * 0.65);
+  const proximalTailCount = species.proximalTailCount ?? Math.round(spine.tailCount * 0.65);
   const tailCurve = buildSpineSegment(
     spine.tailPoints,
     spine.tailCount,
@@ -346,8 +353,8 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
     registerMesh('pubis', pubisMesh);
     root.add(pubisMesh);
 
-    // Pubic boot (for theropods)
-    if (!isQuadruped) {
+    // Pubic boot (for theropods only)
+    if (isTheropod) {
       const bootGeo = new THREE.BoxGeometry(iliumScale * 0.38, iliumScale * 0.14, iliumScale * 0.16);
       const bootMesh = new THREE.Mesh(bootGeo, getMaterial('pubis'));
       bootMesh.position.copy(pubisEnd);
@@ -378,12 +385,26 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
 
     if (isAquatic) {
       const flipperLen = limbs.femurLength + limbs.tibiaLength;
+      const femurId = `femur-${suffix}`;
+      const tibiaId = `tibia-${suffix}`;
+      const fibulaId = `fibula-${suffix}`;
+      const pesId = `pes-${suffix}`;
       const rearFlipper = buildFlipperMeshes(
         flipperLen,
         limbs.femurRadius * 1.4,
         side,
-        getMaterial(`femur-${suffix}`),
-        (m) => registerMesh(`femur-${suffix}`, m),
+        getMaterial(femurId),
+        (m) => registerMesh(femurId, m),
+        {
+          propodialMat: getMaterial(femurId),
+          registerPropodial: (m) => registerMesh(femurId, m),
+          epipodialAMat: getMaterial(tibiaId),
+          registerEpipodialA: (m) => registerMesh(tibiaId, m),
+          epipodialBMat: getMaterial(fibulaId),
+          registerEpipodialB: (m) => registerMesh(fibulaId, m),
+          paddleMat: getMaterial(pesId),
+          registerPaddle: (m) => registerMesh(pesId, m),
+        },
       );
       rearFlipper.position.copy(hipSocket).add(new THREE.Vector3(0, -0.1, 0));
       root.add(rearFlipper);
@@ -474,10 +495,13 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
       registerMesh(pesId, padMesh);
       root.add(padMesh);
 
+      const toeLen = limbs.footLength * 0.46;
+      const toeR = limbs.fibulaRadius * 0.62;
+      const toeClearY = (toeLen * 0.5) * Math.sin(0.16) + toeR * 1.3 * Math.cos(0.16);
       for (let t = -1; t <= 1; t++) {
-        const toeGeo = createLongBoneGeometry(limbs.footLength * 0.46, limbs.fibulaRadius * 0.62, 1.3);
+        const toeGeo = createLongBoneGeometry(toeLen, toeR, 1.3);
         const toe = new THREE.Mesh(toeGeo, pesMat);
-        toe.position.set(footPos.x + limbs.footLength * 0.24, Math.max(0.025, padH * 0.25), z + t * limbs.footToeSpread * 0.3);
+        toe.position.set(footPos.x + limbs.footLength * 0.24, Math.max(0.025, padH * 0.25, toeClearY), z + t * limbs.footToeSpread * 0.3);
         toe.rotation.z = Math.PI / 2 - 0.16;
         registerMesh(pesId, toe);
         root.add(toe);
@@ -574,12 +598,25 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
 
     if (isAquatic) {
       const flipperLen = limbs.humerusLength + limbs.forearmLength;
+      const humerusId = `humerus-${suffix}`;
+      const forearmId = `forearm-${suffix}`;
+      const manusId = `manus-${suffix}`;
       const frontFlipper = buildFlipperMeshes(
         flipperLen,
         limbs.humerusRadius * 1.45,
         side,
-        getMaterial(`humerus-${suffix}`),
-        (m) => registerMesh(`humerus-${suffix}`, m),
+        getMaterial(humerusId),
+        (m) => registerMesh(humerusId, m),
+        {
+          propodialMat: getMaterial(humerusId),
+          registerPropodial: (m) => registerMesh(humerusId, m),
+          epipodialAMat: getMaterial(forearmId),
+          registerEpipodialA: (m) => registerMesh(forearmId, m),
+          epipodialBMat: getMaterial(forearmId),
+          registerEpipodialB: (m) => registerMesh(forearmId, m),
+          paddleMat: getMaterial(manusId),
+          registerPaddle: (m) => registerMesh(manusId, m),
+        },
       );
       frontFlipper.position.copy(glenoid);
       root.add(frontFlipper);
@@ -722,10 +759,13 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
       root.add(colMesh);
 
       if (bodyPlan !== 'sauropod') {
+        const toeLen = limbs.handLength * 0.42;
+        const toeR = limbs.forearmRadius * 0.52;
+        const toeClearY = (toeLen * 0.5) * Math.sin(0.16) + toeR * 1.25 * Math.cos(0.16);
         for (let t = -1; t <= 1; t++) {
-          const toeGeo = createLongBoneGeometry(limbs.handLength * 0.42, limbs.forearmRadius * 0.52, 1.25);
+          const toeGeo = createLongBoneGeometry(toeLen, toeR, 1.25);
           const toe = new THREE.Mesh(toeGeo, manusMat);
-          toe.position.set(wrist.x + limbs.handLength * 0.2, Math.max(0.02, padH * 0.22), wrist.z + t * limbs.forearmRadius * 0.9);
+          toe.position.set(wrist.x + limbs.handLength * 0.2, Math.max(0.02, padH * 0.22, toeClearY), wrist.z + t * limbs.forearmRadius * 0.9);
           toe.rotation.z = Math.PI / 2 - 0.16;
           registerMesh(manusId, toe);
           root.add(toe);
@@ -936,29 +976,51 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
     roughness: 0.35,
   });
   const poleScale = Math.max(0.22, Math.min(1, hipY / 2.6));
-  const stanchions: [number, number][] = [
-    [hipX, hipY - Math.min(0.05, hipY * 0.04)],
-    [shX - (isQuadruped ? 0.12 : Math.min(0.4, hipY * 0.18)), shY + (isQuadruped ? 0.2 : Math.min(0.45, hipY * 0.18))],
+  const stanchionDefs: Array<{ x: number; topY: number; supportBoneIds: string[] }> = [
+    {
+      x: hipX,
+      topY: hipY - Math.min(0.05, hipY * 0.04),
+      supportBoneIds: ['sacrum', 'ilium', 'pubis', 'ischium', 'dorsals-posterior', 'caudals-proximal'],
+    },
+    {
+      x: shX - (isQuadruped ? 0.12 : Math.min(0.4, hipY * 0.18)),
+      topY: shY + (isQuadruped ? 0.2 : Math.min(0.45, hipY * 0.18)),
+      supportBoneIds: ['scapula', 'dorsals-anterior', 'ribs', 'cervicals'],
+    },
   ];
   if (bodyPlan === 'sauropod') {
-    stanchions.push([spine.neckPoints[2][0], spine.neckPoints[2][1] - 0.1]);
-    stanchions.push([spine.tailPoints[2][0], spine.tailPoints[2][1] - 0.1]);
+    stanchionDefs.push({
+      x: spine.neckPoints[2][0],
+      topY: spine.neckPoints[2][1] - 0.1,
+      supportBoneIds: ['cervicals', 'cervicals-mid', 'skull'],
+    });
+    stanchionDefs.push({
+      x: spine.tailPoints[2][0],
+      topY: spine.tailPoints[2][1] - 0.1,
+      supportBoneIds: ['caudals-proximal', 'caudals-distal'],
+    });
   } else if (bodyPlan === 'plesiosaur-elasmosaur') {
-    stanchions.push([spine.neckPoints[2][0], spine.neckPoints[2][1] - 0.08]);
+    stanchionDefs.push({
+      x: spine.neckPoints[2][0],
+      topY: spine.neckPoints[2][1] - 0.08,
+      supportBoneIds: ['cervicals', 'skull'],
+    });
   }
-  for (const [sxPos, topY] of stanchions) {
-    const safeTop = Math.max(0.18, topY);
+  const stanchionMeshes: Array<{ pole: THREE.Mesh; base: THREE.Mesh; supportBoneIds: string[] }> = [];
+  for (const def of stanchionDefs) {
+    const safeTop = Math.max(0.18, def.topY);
     const poleGeo = new THREE.CylinderGeometry(0.028 * poleScale, 0.04 * poleScale, safeTop, 8);
     const pole = new THREE.Mesh(poleGeo, mountMat);
-    pole.position.set(sxPos, safeTop * 0.5, 0);
+    pole.position.set(def.x, safeTop * 0.5, 0);
     pole.castShadow = true;
     root.add(pole);
 
     const baseGeo = new THREE.CylinderGeometry(0.22 * poleScale, 0.26 * poleScale, 0.04 * poleScale, 16);
     const base = new THREE.Mesh(baseGeo, mountMat);
-    base.position.set(sxPos, 0.02 * poleScale, 0);
+    base.position.set(def.x, 0.02 * poleScale, 0);
     base.receiveShadow = true;
     root.add(base);
+    stanchionMeshes.push({ pole, base, supportBoneIds: def.supportBoneIds });
   }
 
   // Compute bounding box & per-bone centroid for camera focusing
@@ -997,6 +1059,17 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
         mat.opacity = 1;
         mat.needsUpdate = true;
       }
+    }
+
+    for (const st of stanchionMeshes) {
+      const show =
+        mode !== 'found-only' ||
+        st.supportBoneIds.some((id) => {
+          const rec = species.bones[id];
+          return rec && rec.status !== 'speculated';
+        });
+      st.pole.visible = show;
+      st.base.visible = show;
     }
   };
 

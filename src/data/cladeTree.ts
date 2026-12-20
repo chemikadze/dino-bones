@@ -163,7 +163,7 @@ export const CLADE_TREE: CladeNode = {
                     {
                       id: 'plateosauridae',
                       name: 'Plateosauridae',
-                      subtitle: 'Early Triassic prosauropods',
+                      subtitle: 'Late Triassic prosauropods',
                       speciesIds: ['plateosaurus'],
                     },
                     {

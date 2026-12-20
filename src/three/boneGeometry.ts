@@ -2002,8 +2002,19 @@ export function createOsteodermScuteGeometry(scale: number): THREE.BufferGeometr
   return geo;
 }
 
+export interface FlipperPartBindings {
+  propodialMat: THREE.Material;
+  registerPropodial: (mesh: THREE.Mesh) => void;
+  epipodialAMat: THREE.Material;
+  registerEpipodialA: (mesh: THREE.Mesh) => void;
+  epipodialBMat: THREE.Material;
+  registerEpipodialB: (mesh: THREE.Mesh) => void;
+  paddleMat: THREE.Material;
+  registerPaddle: (mesh: THREE.Mesh) => void;
+}
+
 /**
- * Builds an articulated aquatic hydrofoil flipper (propodial bone + splayed phalangeal rays).
+ * Builds an articulated aquatic hydrofoil flipper (propodial bone + paired epipodials + splayed phalangeal rays).
  */
 export function buildFlipperMeshes(
   length: number,
@@ -2011,24 +2022,39 @@ export function buildFlipperMeshes(
   side: 1 | -1,
   mat: THREE.Material,
   register: (mesh: THREE.Mesh) => void,
+  parts?: FlipperPartBindings,
 ): THREE.Group {
   const g = new THREE.Group();
   const up = new THREE.Vector3(0, 1, 0);
-  const placeSegment = (start: THREE.Vector3, end: THREE.Vector3, r: number, flare = 1.35) => {
+  const placeSegment = (
+    start: THREE.Vector3,
+    end: THREE.Vector3,
+    r: number,
+    flare = 1.35,
+    segMat: THREE.Material = mat,
+    segRegister: (mesh: THREE.Mesh) => void = register,
+  ) => {
     const segLen = Math.max(0.02, start.distanceTo(end));
     const geo = createLongBoneGeometry(segLen, r, flare);
-    const mesh = new THREE.Mesh(geo, mat);
+    const mesh = new THREE.Mesh(geo, segMat);
     mesh.position.copy(start).add(end).multiplyScalar(0.5);
     const dir = end.clone().sub(start).normalize();
     mesh.quaternion.setFromUnitVectors(up, dir);
-    register(mesh);
+    segRegister(mesh);
     g.add(mesh);
   };
 
   // 1. Proximal propodial (humerus / femur) starting directly at the socket (0, 0, 0)
   const propStart = new THREE.Vector3(0, 0, 0);
   const propEnd = new THREE.Vector3(-length * 0.1, -length * 0.05, side * length * 0.34);
-  placeSegment(propStart, propEnd, width * 0.28, 1.55);
+  placeSegment(
+    propStart,
+    propEnd,
+    width * 0.28,
+    1.55,
+    parts?.propodialMat ?? mat,
+    parts?.registerPropodial ?? register,
+  );
 
   // 2. Paired short, broad epipodials (radius/ulna or tibia/fibula) anchoring the paddle blade
   const wristFront = new THREE.Vector3(
@@ -2046,18 +2072,29 @@ export function buildFlipperMeshes(
     wristFront,
     width * 0.2,
     1.35,
+    parts?.epipodialAMat ?? mat,
+    parts?.registerEpipodialA ?? register,
   );
   placeSegment(
     propEnd.clone().add(new THREE.Vector3(-width * 0.08, 0, 0)),
     wristBack,
     width * 0.2,
     1.35,
+    parts?.epipodialBMat ?? mat,
+    parts?.registerEpipodialB ?? register,
   );
 
   // 3. Carpal/tarsal transverse joint bridge so all digits attach seamlessly with zero gap
   const bridgeStart = wristFront.clone();
   const bridgeEnd = wristBack.clone();
-  placeSegment(bridgeStart, bridgeEnd, width * 0.14, 1.15);
+  placeSegment(
+    bridgeStart,
+    bridgeEnd,
+    width * 0.14,
+    1.15,
+    parts?.paddleMat ?? mat,
+    parts?.registerPaddle ?? register,
+  );
 
   // 4. Five articulated hydrofoil digit rays sweeping symmetrically outward & backward
   const rays = 5;
@@ -2083,8 +2120,8 @@ export function buildFlipperMeshes(
       ),
     );
     const baseR = width * (0.115 - Math.abs(t - 0.3) * 0.028);
-    placeSegment(root, mid, baseR, 1.25);
-    placeSegment(mid, tip, baseR * 0.72, 1.18);
+    placeSegment(root, mid, baseR, 1.25, parts?.paddleMat ?? mat, parts?.registerPaddle ?? register);
+    placeSegment(mid, tip, baseR * 0.72, 1.18, parts?.paddleMat ?? mat, parts?.registerPaddle ?? register);
   }
   return g;
 }

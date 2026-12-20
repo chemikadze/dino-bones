@@ -151,6 +151,8 @@ export interface SpeciesSpec {
   hasTwinSpines?: boolean;
   isAquatic?: boolean;
   hasTailFluke?: boolean;
+  /** Optional override for how many anterior tail vertebrae map to `caudals-proximal` */
+  proximalTailCount?: number;
   spine: SpineCurveConfig;
   limbs: LimbProportions;
   skullScale: [number, number, number];
