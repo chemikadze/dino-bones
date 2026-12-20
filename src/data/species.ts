@@ -3,6 +3,8 @@ import { SPECIES_PACK_2 } from './speciesPack2';
 import { SPECIES_PACK_3 } from './speciesPack3';
 import { SPECIES_PACK_4 } from './speciesPack4';
 import { SPECIES_PACK_5 } from './speciesPack5';
+import { SPECIES_PACK_6 } from './speciesPack6';
+import { SPECIES_PACK_7 } from './speciesPack7';
 
 export const SPECIES_LIST: SpeciesSpec[] = [
   {
@@ -2307,4 +2309,6 @@ export const SPECIES_LIST: SpeciesSpec[] = [
   ...SPECIES_PACK_3,
   ...SPECIES_PACK_4,
   ...SPECIES_PACK_5,
+  ...SPECIES_PACK_6,
+  ...SPECIES_PACK_7,
 ];

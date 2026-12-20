@@ -80,7 +80,7 @@ export const CLADE_TREE: CladeNode = {
                       id: 'stegosauria',
                       name: 'Stegosauria',
                       subtitle: 'Dorsal-plated browsers',
-                      speciesIds: ['stegosaurus'],
+                      speciesIds: ['dacentrurus', 'stegosaurus'],
                     },
                     {
                       id: 'ankylosauria',
@@ -97,7 +97,7 @@ export const CLADE_TREE: CladeNode = {
                           id: 'ankylosauridae',
                           name: 'Ankylosauridae',
                           subtitle: 'Broad skulls & tail clubs',
-                          speciesIds: ['euoplocephalus'],
+                          speciesIds: ['ankylosaurus', 'euoplocephalus'],
                         },
                       ],
                     },
@@ -137,6 +137,12 @@ export const CLADE_TREE: CladeNode = {
                               speciesIds: ['protoceratops'],
                             },
                             {
+                              id: 'centrosaurinae',
+                              name: 'Centrosaurinae',
+                              subtitle: 'Ceratopsidae · Ornate frills & nasal horns',
+                              speciesIds: ['diabloceratops'],
+                            },
+                            {
                               id: 'chasmosaurinae',
                               name: 'Chasmosaurinae',
                               subtitle: 'Ceratopsidae · Long frills',
@@ -155,6 +161,13 @@ export const CLADE_TREE: CladeNode = {
               name: 'Saurischia',
               subtitle: 'Lizard-hipped dinosaurs',
               children: [
+                {
+                  id: 'herrerasauridae',
+                  name: 'Herrerasauridae',
+                  subtitle: 'Early Late Triassic carnivores',
+                  note: 'Debated placement: recovered variously as basal saurischians or very early theropods.',
+                  speciesIds: ['staurikosaurus'],
+                },
                 {
                   id: 'sauropodomorpha',
                   name: 'Sauropodomorpha',
@@ -176,6 +189,13 @@ export const CLADE_TREE: CladeNode = {
                           name: 'Diplodocoidea',
                           subtitle: 'Slender, whip-tailed sauropods',
                           children: [
+                            {
+                              id: 'rebbachisauridae',
+                              name: 'Rebbachisauridae',
+                              subtitle: 'Tall-spined diplodocoids',
+                              note: 'Carpenter (2018) reclassified Maraapunisaurus as a basal rebbachisaurid based on Cope’s 1878 sketch.',
+                              speciesIds: ['maraapunisaurus'],
+                            },
                             {
                               id: 'dicraeosauridae',
                               name: 'Dicraeosauridae',
@@ -199,7 +219,7 @@ export const CLADE_TREE: CladeNode = {
                               id: 'brachiosauridae',
                               name: 'Brachiosauridae',
                               subtitle: 'Giraffe-like high browsers',
-                              speciesIds: ['giraffatitan'],
+                              speciesIds: ['brachiosaurus', 'giraffatitan'],
                             },
                             {
                               id: 'somphospondyli',
@@ -235,9 +255,22 @@ export const CLADE_TREE: CladeNode = {
                     },
                     {
                       id: 'ceratosauria',
-                      name: 'Ceratosauria · Abelisauridae',
-                      subtitle: 'Short-armed southern predators',
-                      speciesIds: ['carnotaurus', 'rajasaurus'],
+                      name: 'Ceratosauria',
+                      subtitle: 'Horned & slender southern theropods',
+                      children: [
+                        {
+                          id: 'abelisauridae',
+                          name: 'Abelisauridae',
+                          subtitle: 'Short-armed apex predators',
+                          speciesIds: ['carnotaurus', 'rajasaurus'],
+                        },
+                        {
+                          id: 'noasauridae',
+                          name: 'Noasauridae',
+                          subtitle: 'Small slender ceratosaurs',
+                          speciesIds: ['masiakasaurus'],
+                        },
+                      ],
                     },
                     {
                       id: 'tetanurae',
@@ -255,13 +288,13 @@ export const CLADE_TREE: CladeNode = {
                               id: 'megalosauridae',
                               name: 'Megalosauridae',
                               subtitle: 'Classic Jurassic theropods',
-                              speciesIds: ['megalosaurus'],
+                              speciesIds: ['megalosaurus', 'torvosaurus'],
                             },
                             {
                               id: 'spinosauridae',
                               name: 'Spinosauridae',
                               subtitle: 'Semi-aquatic sail-backed theropods',
-                              speciesIds: ['irritator', 'spinosaurus'],
+                              speciesIds: ['ichthyovenator', 'irritator', 'spinosaurus'],
                             },
                           ],
                         },
@@ -294,7 +327,13 @@ export const CLADE_TREE: CladeNode = {
                               name: 'Megaraptora',
                               subtitle: 'Long-clawed Southern hunters',
                               note: 'Debated placement: commonly placed inside Coelurosauria near Tyrannosauroidea, though some studies favor Allosauroidea.',
-                              speciesIds: ['megaraptor'],
+                              speciesIds: ['maip', 'megaraptor'],
+                            },
+                            {
+                              id: 'ornithomimosauria',
+                              name: 'Ornithomimosauria',
+                              subtitle: 'Ostrich-like beaked theropods',
+                              speciesIds: ['deinocheirus'],
                             },
                             {
                               id: 'tyrannosauroidea',

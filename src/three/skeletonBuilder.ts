@@ -107,11 +107,14 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
   const isQuadruped =
     bodyPlan === 'sauropod' ||
     bodyPlan === 'ceratopsian-triceratops' ||
+    bodyPlan === 'ceratopsian-diabloceratops' ||
     bodyPlan === 'ceratopsian-protoceratops' ||
     bodyPlan === 'stegosaur' ||
     isAnkylosaur;
   const isCeratopsian =
-    bodyPlan === 'ceratopsian-triceratops' || bodyPlan === 'ceratopsian-protoceratops';
+    bodyPlan === 'ceratopsian-triceratops' ||
+    bodyPlan === 'ceratopsian-diabloceratops' ||
+    bodyPlan === 'ceratopsian-protoceratops';
   const isTheropod = bodyPlan.startsWith('theropod-');
 
   // 1. SPINAL COLUMN (Cervical, Dorsal, Sacral, Caudal)
@@ -801,6 +804,19 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
           const scytheMesh = new THREE.Mesh(scytheGeo, manusMat);
           registerMesh(manusId, scytheMesh);
           root.add(scytheMesh);
+        } else if (bodyPlan === 'theropod-ornithomimosaur-deinocheirus') {
+          // Deinocheirus: iconic ~25 cm stout curved claws on all three digits of its 2.4 m arms!
+          const clawLen = fingerLen * (d === 0 ? 1.15 : 1.02) * limbs.handClawScale;
+          const zCurve = (d - 1) * 0.06 * side;
+          const dCurve = new THREE.CatmullRomCurve3([
+            tip.clone(),
+            tip.clone().add(new THREE.Vector3(clawLen * 0.42, -clawLen * 0.22, zCurve)),
+            tip.clone().add(new THREE.Vector3(clawLen * 0.62, -clawLen * 0.68, zCurve * 1.15)),
+          ]);
+          const dGeo = createTaperedTubeGeometry(dCurve, 12, limbs.forearmRadius * 0.44, 0.008, 7);
+          const dMesh = new THREE.Mesh(dGeo, manusMat);
+          registerMesh(manusId, dMesh);
+          root.add(dMesh);
         } else if (
           (bodyPlan === 'sauropodomorph-plateosaurus' || bodyPlan === 'theropod-megaraptor') &&
           d === 0

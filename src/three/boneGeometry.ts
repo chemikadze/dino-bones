@@ -518,6 +518,340 @@ export function buildSkullAndJaw(
     const jawMesh = new THREE.Mesh(jawGeo, jawMat);
     registerJaw(jawMesh);
     jawGroup.add(jawMesh);
+  } else if (bodyPlan === 'ceratopsian-diabloceratops') {
+    // Diabloceratops: basal centrosaurine with deep hooked beak, short nasal horn, small brow horns,
+    // fenestrated frill, and iconic pair of long outward-sweeping "devil horn" parietal spikes!
+    const craniumShape = new THREE.Shape();
+    craniumShape.moveTo(-0.32 * sx, -0.08 * sy);
+    craniumShape.lineTo(-0.34 * sx, 0.46 * sy);
+    craniumShape.quadraticCurveTo(0.06 * sx, 0.48 * sy, 0.36 * sx, 0.26 * sy);
+    craniumShape.quadraticCurveTo(0.55 * sx, 0.1 * sy, 0.54 * sx, -0.15 * sy);
+    craniumShape.lineTo(0.42 * sx, -0.22 * sy);
+    craniumShape.lineTo(0.3 * sx, -0.08 * sy);
+    craniumShape.closePath();
+
+    const orbit = new THREE.Path();
+    orbit.absellipse(-0.08 * sx, 0.24 * sy, 0.072 * sx, 0.092 * sy, 0, Math.PI * 2, true, 0);
+    craniumShape.holes.push(orbit);
+
+    const naris = new THREE.Path();
+    naris.absellipse(0.24 * sx, 0.1 * sy, 0.105 * sx, 0.085 * sy, 0, Math.PI * 2, true, 0);
+    craniumShape.holes.push(naris);
+
+    const skullGeo = new THREE.ExtrudeGeometry(craniumShape, {
+      depth: 0.62 * sz,
+      bevelEnabled: true,
+      bevelThickness: 0.06 * sz,
+      bevelSize: 0.038 * sy,
+      bevelSegments: 2,
+    });
+    skullGeo.translate(0, 0, -0.31 * sz);
+    const skullMesh = new THREE.Mesh(skullGeo, skullMat);
+    registerSkull(skullMesh);
+    skullGroup.add(skullMesh);
+
+    // Tall curved fenestrated frill
+    const frillShape = new THREE.Shape();
+    frillShape.moveTo(0, -0.22 * sy);
+    frillShape.bezierCurveTo(-0.38 * sz, -0.08 * sy, -0.82 * sz, 0.36 * sy, -0.68 * sz, 0.84 * sy);
+    frillShape.quadraticCurveTo(0, 1.06 * sy, 0.68 * sz, 0.84 * sy);
+    frillShape.bezierCurveTo(0.82 * sz, 0.36 * sy, 0.38 * sz, -0.08 * sy, 0, -0.22 * sy);
+
+    for (const side of [-1, 1]) {
+      const fenestra = new THREE.Path();
+      fenestra.absellipse(side * 0.29 * sz, 0.44 * sy, 0.2 * sz, 0.26 * sy, 0, Math.PI * 2, true, 0);
+      frillShape.holes.push(fenestra);
+    }
+
+    const frillGeo = new THREE.ExtrudeGeometry(frillShape, {
+      depth: 0.082 * sx,
+      bevelEnabled: true,
+      bevelThickness: 0.026 * sx,
+      bevelSize: 0.025 * sy,
+      bevelSegments: 2,
+    });
+    frillGeo.translate(0, 0, -0.041 * sx);
+    frillGeo.rotateY(Math.PI / 2);
+    const frillMesh = new THREE.Mesh(frillGeo, skullMat);
+    frillMesh.position.set(-0.22 * sx, 0.08 * sy, 0);
+    frillMesh.rotation.z = 0.56;
+    registerSkull(frillMesh);
+    skullGroup.add(frillMesh);
+
+    // Iconic paired long curved "devil horn" parietal spikes rising from the top corners of the frill
+    for (const side of [1, -1] as const) {
+      const devilCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0.84 * sy, side * 0.42 * sz),
+        new THREE.Vector3(-0.08 * sx, 1.18 * sy, side * 0.68 * sz),
+        new THREE.Vector3(-0.18 * sx, 1.48 * sy, side * 0.92 * sz),
+        new THREE.Vector3(-0.26 * sx, 1.66 * sy, side * 1.06 * sz),
+      ]);
+      const devilGeo = createTaperedTubeGeometry(devilCurve, 14, 0.068 * sx, 0.01 * sx, 8);
+      const devilMesh = new THREE.Mesh(devilGeo, skullMat);
+      frillMesh.add(devilMesh);
+      registerSkull(devilMesh);
+    }
+
+    // Marginal epoccipital bumps along the sides of the frill
+    for (const side of [1, -1] as const) {
+      for (let i = 0; i < 4; i++) {
+        const t = i / 3;
+        const bumpGeo = new THREE.ConeGeometry(0.048 * sx, 0.13 * sy, 5);
+        const bump = new THREE.Mesh(bumpGeo, skullMat);
+        bump.position.set(0, (0.14 + t * 0.56) * sy, side * (0.64 + Math.sin(t * Math.PI) * 0.09) * sz);
+        bump.rotation.x = side * (1.2 - t * 0.45);
+        frillMesh.add(bump);
+        registerSkull(bump);
+      }
+    }
+
+    // Modest curved brow horns
+    for (const side of [1, -1] as const) {
+      const browCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-0.06 * sx, 0.38 * sy, side * 0.24 * sz),
+        new THREE.Vector3(0.1 * sx, 0.5 * sy, side * 0.32 * sz),
+        new THREE.Vector3(0.26 * sx, 0.56 * sy, side * 0.36 * sz),
+      ]);
+      const browGeo = createTaperedTubeGeometry(browCurve, 10, 0.052 * sx, 0.01 * sx, 7);
+      const browMesh = new THREE.Mesh(browGeo, skullMat);
+      registerSkull(browMesh);
+      skullGroup.add(browMesh);
+    }
+
+    // Short blunt basal nasal horn
+    const nasalCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0.32 * sx, 0.24 * sy, 0),
+      new THREE.Vector3(0.37 * sx, 0.32 * sy, 0),
+      new THREE.Vector3(0.41 * sx, 0.37 * sy, 0),
+    ]);
+    const nasalGeo = createTaperedTubeGeometry(nasalCurve, 7, 0.046 * sx, 0.014 * sx, 7);
+    const nasalMesh = new THREE.Mesh(nasalGeo, skullMat);
+    registerSkull(nasalMesh);
+    skullGroup.add(nasalMesh);
+
+    const jawShape = new THREE.Shape();
+    jawShape.moveTo(-0.3 * sx, -0.1 * sy);
+    jawShape.lineTo(0.44 * sx, -0.14 * sy);
+    jawShape.lineTo(0.47 * sx, -0.05 * sy);
+    jawShape.lineTo(0.4 * sx, -0.26 * sy);
+    jawShape.lineTo(-0.26 * sx, -0.28 * sy);
+    jawShape.closePath();
+
+    const jawGeo = new THREE.ExtrudeGeometry(jawShape, {
+      depth: 0.48 * sz,
+      bevelEnabled: true,
+      bevelThickness: 0.04 * sz,
+      bevelSize: 0.03 * sy,
+      bevelSegments: 2,
+    });
+    jawGeo.translate(0, 0, -0.24 * sz);
+    const jawMesh = new THREE.Mesh(jawGeo, jawMat);
+    registerJaw(jawMesh);
+    jawGroup.add(jawMesh);
+  } else if (bodyPlan === 'theropod-ornithomimosaur-deinocheirus') {
+    // Deinocheirus: iconic elongated spatulate toothless duck-bill skull with low rounded cranial dome
+    const craniumShape = new THREE.Shape();
+    craniumShape.moveTo(-0.46 * sx, -0.04 * sy);
+    craniumShape.lineTo(-0.46 * sx, 0.42 * sy);
+    craniumShape.quadraticCurveTo(-0.22 * sx, 0.48 * sy, -0.02 * sx, 0.34 * sy);
+    craniumShape.quadraticCurveTo(0.24 * sx, 0.16 * sy, 0.48 * sx, 0.14 * sy);
+    // Flared spatulate "duck bill" tip
+    craniumShape.quadraticCurveTo(0.58 * sx, 0.12 * sy, 0.56 * sx, -0.06 * sy);
+    craniumShape.lineTo(0.44 * sx, -0.09 * sy);
+    craniumShape.lineTo(-0.42 * sx, -0.07 * sy);
+    craniumShape.closePath();
+
+    const orbit = new THREE.Path();
+    orbit.absellipse(-0.2 * sx, 0.24 * sy, 0.068 * sx, 0.095 * sy, 0, Math.PI * 2, true, 0);
+    craniumShape.holes.push(orbit);
+
+    const antorbital = new THREE.Path();
+    antorbital.absellipse(0.02 * sx, 0.17 * sy, 0.1 * sx, 0.075 * sy, 0, Math.PI * 2, true, 0);
+    craniumShape.holes.push(antorbital);
+
+    const skullGeo = new THREE.ExtrudeGeometry(craniumShape, {
+      depth: 0.48 * sz,
+      bevelEnabled: true,
+      bevelThickness: 0.045 * sz,
+      bevelSize: 0.026 * sy,
+      bevelSegments: 2,
+    });
+    skullGeo.translate(0, 0, -0.24 * sz);
+    const skullMesh = new THREE.Mesh(skullGeo, skullMat);
+    registerSkull(skullMesh);
+    skullGroup.add(skullMesh);
+
+    // Broad flattened spatulate bill plate
+    const billGeo = new THREE.CylinderGeometry(0.18 * sz, 0.24 * sz, 0.28 * sx, 10);
+    billGeo.rotateZ(Math.PI / 2);
+    billGeo.scale(1, 0.36, 1.38);
+    const billMesh = new THREE.Mesh(billGeo, skullMat);
+    billMesh.position.set(0.44 * sx, 0.01 * sy, 0);
+    registerSkull(billMesh);
+    skullGroup.add(billMesh);
+
+    // Deep, toothless curved duck-bill mandible
+    const jawShape = new THREE.Shape();
+    jawShape.moveTo(-0.44 * sx, -0.08 * sy);
+    jawShape.lineTo(0.54 * sx, -0.09 * sy);
+    jawShape.quadraticCurveTo(0.56 * sx, -0.22 * sy, 0.42 * sx, -0.26 * sy);
+    jawShape.quadraticCurveTo(0.02 * sx, -0.3 * sy, -0.4 * sx, -0.24 * sy);
+    jawShape.closePath();
+
+    const jawGeo = new THREE.ExtrudeGeometry(jawShape, {
+      depth: 0.42 * sz,
+      bevelEnabled: true,
+      bevelThickness: 0.04 * sz,
+      bevelSize: 0.024 * sy,
+      bevelSegments: 2,
+    });
+    jawGeo.translate(0, 0, -0.21 * sz);
+    const jawMesh = new THREE.Mesh(jawGeo, jawMat);
+    jawMesh.rotation.z = -0.1;
+    registerJaw(jawMesh);
+    jawGroup.add(jawMesh);
+  } else if (bodyPlan === 'theropod-masiakasaurus') {
+    // Masiakasaurus: slender low noasaurid skull with iconic downturned front dentary and forward "buck teeth"!
+    const craniumShape = new THREE.Shape();
+    craniumShape.moveTo(-0.46 * sx, -0.04 * sy);
+    craniumShape.lineTo(-0.46 * sx, 0.38 * sy);
+    craniumShape.quadraticCurveTo(-0.1 * sx, 0.4 * sy, 0.24 * sx, 0.24 * sy);
+    craniumShape.lineTo(0.54 * sx, 0.1 * sy);
+    craniumShape.lineTo(0.5 * sx, -0.04 * sy);
+    craniumShape.lineTo(-0.42 * sx, -0.06 * sy);
+    craniumShape.closePath();
+
+    const orbit = new THREE.Path();
+    orbit.absellipse(-0.18 * sx, 0.2 * sy, 0.085 * sx, 0.095 * sy, 0, Math.PI * 2, true, 0);
+    craniumShape.holes.push(orbit);
+
+    const antorbital = new THREE.Path();
+    antorbital.absellipse(0.08 * sx, 0.14 * sy, 0.1 * sx, 0.072 * sy, 0, Math.PI * 2, true, 0);
+    craniumShape.holes.push(antorbital);
+
+    const skullGeo = new THREE.ExtrudeGeometry(craniumShape, {
+      depth: 0.48 * sz,
+      bevelEnabled: true,
+      bevelThickness: 0.042 * sz,
+      bevelSize: 0.025 * sy,
+      bevelSegments: 2,
+    });
+    skullGeo.translate(0, 0, -0.24 * sz);
+    const skullMesh = new THREE.Mesh(skullGeo, skullMat);
+    registerSkull(skullMesh);
+    skullGroup.add(skullMesh);
+
+    // Upper teeth curving slightly outward at tip
+    for (let i = 0; i < 8; i++) {
+      const t = i / 7;
+      const toothLen = (t > 0.72 ? 0.115 : 0.078) * sy;
+      const toothGeo = new THREE.ConeGeometry(0.013 * sx, toothLen, 5);
+      toothGeo.rotateX(Math.PI);
+      for (const side of [-1, 1]) {
+        const tooth = new THREE.Mesh(toothGeo, skullMat);
+        tooth.position.set((-0.02 + t * 0.52) * sx, -0.06 * sy, side * 0.17 * sz);
+        tooth.rotation.z = t > 0.72 ? 0.42 : 0.05;
+        registerSkull(tooth);
+        skullGroup.add(tooth);
+      }
+    }
+
+    // Downturned lower jaw with forward-projecting procumbent buck-teeth!
+    const jawShape = new THREE.Shape();
+    jawShape.moveTo(-0.42 * sx, -0.08 * sy);
+    jawShape.lineTo(0.26 * sx, -0.1 * sy);
+    jawShape.quadraticCurveTo(0.46 * sx, -0.18 * sy, 0.54 * sx, -0.3 * sy);
+    jawShape.lineTo(0.48 * sx, -0.37 * sy);
+    jawShape.quadraticCurveTo(0.24 * sx, -0.26 * sy, -0.38 * sx, -0.22 * sy);
+    jawShape.closePath();
+
+    const jawGeo = new THREE.ExtrudeGeometry(jawShape, {
+      depth: 0.4 * sz,
+      bevelEnabled: true,
+      bevelThickness: 0.036 * sz,
+      bevelSize: 0.022 * sy,
+      bevelSegments: 2,
+    });
+    jawGeo.translate(0, 0, -0.2 * sz);
+    const jawMesh = new THREE.Mesh(jawGeo, jawMat);
+    jawMesh.rotation.z = -0.11;
+    registerJaw(jawMesh);
+    jawGroup.add(jawMesh);
+
+    // Signature procumbent front dentary teeth jutting almost horizontally forward!
+    for (let i = 0; i < 4; i++) {
+      const fToothGeo = new THREE.ConeGeometry(0.015 * sx, (0.14 - i * 0.015) * sy, 5);
+      fToothGeo.rotateZ(-Math.PI / 2 + 0.25);
+      for (const side of [-1, 1]) {
+        const fTooth = new THREE.Mesh(fToothGeo, jawMat);
+        fTooth.position.set((0.46 - i * 0.045) * sx, (-0.28 + i * 0.032) * sy, side * (0.08 + i * 0.028) * sz);
+        jawMesh.add(fTooth);
+        registerJaw(fTooth);
+      }
+    }
+  } else if (bodyPlan === 'theropod-herrerasaur') {
+    // Staurikosaurus: sleek, narrow, lightly built Early Triassic predator skull with long jaws
+    const craniumShape = new THREE.Shape();
+    craniumShape.moveTo(-0.46 * sx, -0.05 * sy);
+    craniumShape.lineTo(-0.46 * sx, 0.36 * sy);
+    craniumShape.quadraticCurveTo(-0.08 * sx, 0.38 * sy, 0.26 * sx, 0.22 * sy);
+    craniumShape.lineTo(0.52 * sx, 0.08 * sy);
+    craniumShape.lineTo(0.49 * sx, -0.06 * sy);
+    craniumShape.lineTo(-0.42 * sx, -0.07 * sy);
+    craniumShape.closePath();
+
+    const orbit = new THREE.Path();
+    orbit.absellipse(-0.18 * sx, 0.18 * sy, 0.08 * sx, 0.1 * sy, 0, Math.PI * 2, true, 0);
+    craniumShape.holes.push(orbit);
+
+    const antorbital = new THREE.Path();
+    antorbital.absellipse(0.1 * sx, 0.12 * sy, 0.11 * sx, 0.075 * sy, 0, Math.PI * 2, true, 0);
+    craniumShape.holes.push(antorbital);
+
+    const skullGeo = new THREE.ExtrudeGeometry(craniumShape, {
+      depth: 0.44 * sz,
+      bevelEnabled: true,
+      bevelThickness: 0.04 * sz,
+      bevelSize: 0.022 * sy,
+      bevelSegments: 2,
+    });
+    skullGeo.translate(0, 0, -0.22 * sz);
+    const skullMesh = new THREE.Mesh(skullGeo, skullMat);
+    registerSkull(skullMesh);
+    skullGroup.add(skullMesh);
+
+    for (let i = 0; i < 8; i++) {
+      const t = i / 7;
+      const toothGeo = new THREE.ConeGeometry(0.012 * sx, 0.075 * sy, 5);
+      toothGeo.rotateX(Math.PI);
+      for (const side of [-1, 1]) {
+        const tooth = new THREE.Mesh(toothGeo, skullMat);
+        tooth.position.set((-0.02 + t * 0.48) * sx, -0.08 * sy, side * 0.16 * sz);
+        tooth.rotation.z = -0.14;
+        registerSkull(tooth);
+        skullGroup.add(tooth);
+      }
+    }
+
+    const jawShape = new THREE.Shape();
+    jawShape.moveTo(-0.44 * sx, -0.08 * sy);
+    jawShape.lineTo(0.47 * sx, -0.1 * sy);
+    jawShape.lineTo(0.43 * sx, -0.2 * sy);
+    jawShape.lineTo(-0.4 * sx, -0.21 * sy);
+    jawShape.closePath();
+
+    const jawGeo = new THREE.ExtrudeGeometry(jawShape, {
+      depth: 0.38 * sz,
+      bevelEnabled: true,
+      bevelThickness: 0.032 * sz,
+      bevelSize: 0.02 * sy,
+      bevelSegments: 2,
+    });
+    jawGeo.translate(0, 0, -0.19 * sz);
+    const jawMesh = new THREE.Mesh(jawGeo, jawMat);
+    jawMesh.rotation.z = -0.12;
+    registerJaw(jawMesh);
+    jawGroup.add(jawMesh);
   } else if (bodyPlan === 'ceratopsian-protoceratops') {
     // Protoceratops: deep chunky parrot beak, small nasal bump, NO brow horns, large fenestrated frill
     const craniumShape = new THREE.Shape();
