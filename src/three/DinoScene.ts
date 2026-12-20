@@ -252,18 +252,19 @@ export class DinoScene {
   public setCameraPreset(preset: 'profile' | 'three-quarter' | 'front' | 'top'): void {
     if (!this.currentSkeleton) return;
     const { center, size, box } = this.getFitBounds();
-    const dist = this.computeFitDistance(size, preset === 'front' ? 1.25 : 1.16);
+    const pad = preset === 'front' ? 1.28 : preset === 'three-quarter' ? 1.22 : 1.18;
+    const dist = this.computeFitDistance(size, pad);
 
-    this.camTargetGoal = new THREE.Vector3(center.x, Math.max(1.2, center.y * 0.92), 0);
+    this.camTargetGoal = new THREE.Vector3(center.x, Math.max(1.1, center.y * 0.96), 0);
     switch (preset) {
       case 'profile':
-        this.camPosGoal = new THREE.Vector3(center.x, center.y * 0.95, dist);
+        this.camPosGoal = new THREE.Vector3(center.x, center.y * 0.96, dist);
         break;
       case 'three-quarter':
-        this.camPosGoal = new THREE.Vector3(center.x + dist * 0.34, center.y * 1.18, dist * 0.94);
+        this.camPosGoal = new THREE.Vector3(center.x + dist * 0.32, center.y * 1.16, dist * 0.95);
         break;
       case 'front':
-        this.camPosGoal = new THREE.Vector3(box.max.x + dist * 0.55, center.y * 1.1, dist * 0.25);
+        this.camPosGoal = new THREE.Vector3(box.max.x + dist * 0.68, center.y * 1.06, dist * 0.3);
         break;
       case 'top':
         this.camPosGoal = new THREE.Vector3(center.x, dist * 1.1, 0.5);
@@ -275,9 +276,9 @@ export class DinoScene {
     if (!this.currentSkeleton) return;
     const { center, size } = this.getFitBounds();
 
-    const dist = this.computeFitDistance(size, 1.16);
-    const target = new THREE.Vector3(center.x, Math.max(1.2, center.y * 0.92), 0);
-    const pos = new THREE.Vector3(center.x + dist * 0.22, center.y * 1.14, dist * 0.97);
+    const dist = this.computeFitDistance(size, 1.22);
+    const target = new THREE.Vector3(center.x, Math.max(1.1, center.y * 0.96), 0);
+    const pos = new THREE.Vector3(center.x + dist * 0.22, center.y * 1.12, dist * 0.97);
 
     if (immediate) {
       this.controls.target.copy(target);

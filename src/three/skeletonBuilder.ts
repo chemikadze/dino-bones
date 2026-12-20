@@ -101,6 +101,7 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
 
   const { spine, limbs, bodyPlan } = species;
   const isAquatic = Boolean(species.isAquatic);
+  const isPterosaur = bodyPlan === 'pterosaur-azhdarchid';
   const isAnkylosaur =
     bodyPlan === 'ankylosaur-sauropelta' || bodyPlan === 'ankylosaur-euoplocephalus';
   const isQuadruped =
@@ -122,6 +123,7 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
     boneIdFn: (idx: number) => string,
     transverseFactor: number,
     onPlaced?: (idx: number, pos: THREE.Vector3, tangent: THREE.Vector3, radius: number) => void,
+    lengthFactor = 0.88,
   ) => {
     const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
     const totalLen = curve.getLength();
@@ -138,7 +140,7 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
       const mat = getMaterial(boneId);
 
       const vert = buildVertebraMeshes(
-        segLen * 0.88,
+        segLen * lengthFactor,
         radius,
         spineH,
         segLen * 0.58,
@@ -163,14 +165,19 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
   };
 
   // Neck (posterior -> anterior)
+  const hasMidCervicals = 'cervicals-mid' in species.bones;
+  const midStart = Math.max(0, Math.floor(spine.neckCount / 2) - 2);
+  const midEnd = midStart + 4;
   const neckCurve = buildSpineSegment(
     spine.neckPoints,
     spine.neckCount,
     (t) => THREE.MathUtils.lerp(spine.neckRadiusStart, spine.neckRadiusEnd, t),
     (t) => THREE.MathUtils.lerp(spine.neckRadiusStart, spine.neckRadiusEnd, t) * 2.2 * spine.neckSpineScale,
     () => 0,
-    () => 'cervicals',
+    (i) => (hasMidCervicals && i >= midStart && i < midEnd ? 'cervicals-mid' : 'cervicals'),
     2.4,
+    undefined,
+    isPterosaur ? 1.04 : 0.88,
   );
 
   // Dorsals (posterior -> anterior)
@@ -255,17 +262,23 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
   );
   const headPivot = new THREE.Group();
   headPivot.position.copy(headPos).add(
-    new THREE.Vector3(species.skullScale[0] * 0.35, bodyPlan === 'sauropod' ? -0.1 : isAquatic ? 0.0 : 0.05, 0),
+    new THREE.Vector3(
+      species.skullScale[0] * (isPterosaur ? 0.24 : 0.35),
+      bodyPlan === 'sauropod' || isPterosaur ? -0.1 : isAquatic ? 0.0 : 0.05,
+      0,
+    ),
   );
-  // Slight downward head tilt for sauropods/ceratopsians/stegosaurs/hadrosaurs, horizontal poise for aquatic/theropods
+  // Slight downward head tilt for sauropods/ceratopsians/stegosaurs/hadrosaurs/pterosaurs, horizontal poise for aquatic/theropods
   headPivot.rotation.z =
     bodyPlan === 'sauropod' || bodyPlan === 'stegosaur'
       ? -0.22
-      : isCeratopsian || bodyPlan === 'hadrosaur-parasaurolophus' || bodyPlan === 'sauropodomorph-plateosaurus'
-        ? -0.1
-        : isAquatic
-          ? 0.0
-          : Math.min(0.08, headTangent.y * 0.15);
+      : isPterosaur
+        ? -0.14
+        : isCeratopsian || bodyPlan === 'hadrosaur-parasaurolophus' || bodyPlan === 'sauropodomorph-plateosaurus'
+          ? -0.1
+          : isAquatic
+            ? 0.0
+            : Math.min(0.08, headTangent.y * 0.15);
   headPivot.add(skullGroup);
   headPivot.add(jawGroup);
   root.add(headPivot);
@@ -345,7 +358,13 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
     let ankle: THREE.Vector3;
     let footPos: THREE.Vector3;
 
-    if (isQuadruped) {
+    if (isPterosaur) {
+      // Azhdarchid walking hindleg: tall slender stilt-like leg planted on y = 0
+      const stride = side === 1 ? 0.14 : -0.14;
+      knee = new THREE.Vector3(hipX + 0.12 + stride * 0.4, hipY - limbs.femurLength * 0.92, z);
+      ankle = new THREE.Vector3(hipX + stride, Math.max(0.08, limbs.footLength * 0.16), z);
+      footPos = new THREE.Vector3(ankle.x + limbs.footLength * 0.55, 0.03, z);
+    } else if (isQuadruped) {
       // Pillar-like or sturdy quadrupedal hind leg
       const strideScale = Math.max(0.08, hipY * 0.08);
       const stride = side === 1 ? strideScale : -strideScale;
@@ -534,6 +553,78 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
     let elbow: THREE.Vector3;
     let wrist: THREE.Vector3;
 
+    if (isPterosaur) {
+      // Folded giant azhdarchid wing walking on the knuckle (vertical metacarpal IV) with swept-up wing finger!
+      const pElbow = new THREE.Vector3(
+        glenoid.x - limbs.humerusLength * 0.82,
+        glenoid.y - limbs.humerusLength * 0.58,
+        z * 1.28,
+      );
+      const pWrist = new THREE.Vector3(
+        pElbow.x + limbs.forearmLength * 0.72,
+        pElbow.y - limbs.forearmLength * 0.68,
+        z * 1.18,
+      );
+      const knuckle = new THREE.Vector3(pWrist.x + 0.06, 0.05, pWrist.z);
+
+      // Humerus
+      const humGeo = createLongBoneGeometry(glenoid.distanceTo(pElbow), limbs.humerusRadius, 1.75);
+      const humMesh = new THREE.Mesh(humGeo, getMaterial(`humerus-${suffix}`));
+      orientAlongVector(humMesh, glenoid, pElbow);
+      registerMesh(`humerus-${suffix}`, humMesh);
+      root.add(humMesh);
+
+      // Radius & Ulna
+      const forearmId = `forearm-${suffix}`;
+      const forearmMat = getMaterial(forearmId);
+      const forearmLen = pElbow.distanceTo(pWrist);
+      for (const offset of [-0.45, 0.45]) {
+        const fGeo = createLongBoneGeometry(forearmLen, limbs.forearmRadius * 0.68, 1.4);
+        const fMesh = new THREE.Mesh(fGeo, forearmMat);
+        const s = pElbow.clone().add(new THREE.Vector3(0, offset * limbs.forearmRadius * 0.6, side * offset * limbs.forearmRadius * 0.35));
+        const e = pWrist.clone().add(new THREE.Vector3(0, offset * limbs.forearmRadius * 0.6, side * offset * limbs.forearmRadius * 0.35));
+        orientAlongVector(fMesh, s, e);
+        registerMesh(forearmId, fMesh);
+        root.add(fMesh);
+      }
+
+      // Wing metacarpal IV descending to ground knuckle + tiny walking digits + huge swept-up folded wing spar!
+      const manusId = `manus-${suffix}`;
+      const manusMat = getMaterial(manusId);
+      const metaGeo = createLongBoneGeometry(pWrist.distanceTo(knuckle), limbs.forearmRadius * 0.85, 1.4);
+      const metaMesh = new THREE.Mesh(metaGeo, manusMat);
+      orientAlongVector(metaMesh, pWrist, knuckle);
+      registerMesh(manusId, metaMesh);
+      root.add(metaMesh);
+
+      // Three small clawed terrestrial digits splaying forward from the ground knuckle
+      for (const a of [-0.4, 0, 0.4]) {
+        const digLen = 0.22;
+        const digGeo = createLongBoneGeometry(digLen, limbs.forearmRadius * 0.32, 1.25);
+        const dig = new THREE.Mesh(digGeo, manusMat);
+        const tip = new THREE.Vector3(knuckle.x + Math.cos(a) * digLen, 0.025, knuckle.z + Math.sin(a) * digLen);
+        orientAlongVector(dig, knuckle, tip);
+        registerMesh(manusId, dig);
+        root.add(dig);
+      }
+
+      // Giant folded wing finger (wing phalanges 1–4) rising high behind the shoulder!
+      const wp1 = new THREE.Vector3(knuckle.x - 0.82, knuckle.y + 1.95, knuckle.z + side * 0.22);
+      const wp2 = new THREE.Vector3(wp1.x - 0.68, wp1.y + 1.42, wp1.z + side * 0.16);
+      const wp3 = new THREE.Vector3(wp2.x - 0.56, wp2.y + 0.92, wp2.z + side * 0.08);
+      const wp4 = new THREE.Vector3(wp3.x - 0.48, wp3.y + 0.42, wp3.z - side * 0.05);
+      const sparPoints = [knuckle, wp1, wp2, wp3, wp4];
+      for (let i = 0; i < sparPoints.length - 1; i++) {
+        const r = limbs.forearmRadius * (0.72 - i * 0.13);
+        const segGeo = createLongBoneGeometry(sparPoints[i].distanceTo(sparPoints[i + 1]), r, 1.3);
+        const seg = new THREE.Mesh(segGeo, manusMat);
+        orientAlongVector(seg, sparPoints[i], sparPoints[i + 1]);
+        registerMesh(manusId, seg);
+        root.add(seg);
+      }
+      return;
+    }
+
     if (isQuadruped) {
       const strideScale = Math.max(0.06, limbs.shoulderY * 0.06);
       const stride = side === 1 ? -strideScale : strideScale;
@@ -634,15 +725,19 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
           const scytheMesh = new THREE.Mesh(scytheGeo, manusMat);
           registerMesh(manusId, scytheMesh);
           root.add(scytheMesh);
-        } else if (bodyPlan === 'sauropodomorph-plateosaurus' && d === 0) {
-          // Enlarged curved grasping thumb claw (pollex)
-          const thumbLen = fingerLen * 0.95 * limbs.handClawScale;
+        } else if (
+          (bodyPlan === 'sauropodomorph-plateosaurus' || bodyPlan === 'theropod-megaraptor') &&
+          d === 0
+        ) {
+          // Enlarged curved grasping thumb claw (pollex) — iconic on Plateosaurus & Megaraptor!
+          const isMega = bodyPlan === 'theropod-megaraptor';
+          const thumbLen = fingerLen * (isMega ? 1.55 : 0.95) * limbs.handClawScale;
           const thumbCurve = new THREE.CatmullRomCurve3([
             tip.clone(),
-            tip.clone().add(new THREE.Vector3(thumbLen * 0.45, -thumbLen * 0.25, -side * thumbLen * 0.22)),
-            tip.clone().add(new THREE.Vector3(thumbLen * 0.62, -thumbLen * 0.62, -side * thumbLen * 0.4)),
+            tip.clone().add(new THREE.Vector3(thumbLen * 0.45, -thumbLen * 0.25, -side * thumbLen * (isMega ? 0.12 : 0.22))),
+            tip.clone().add(new THREE.Vector3(thumbLen * 0.64, -thumbLen * (isMega ? 0.72 : 0.62), -side * thumbLen * (isMega ? 0.22 : 0.4))),
           ]);
-          const thumbGeo = createTaperedTubeGeometry(thumbCurve, 10, limbs.forearmRadius * 0.48, 0.008, 7);
+          const thumbGeo = createTaperedTubeGeometry(thumbCurve, 12, limbs.forearmRadius * (isMega ? 0.62 : 0.48), 0.008, 7);
           const thumbMesh = new THREE.Mesh(thumbGeo, manusMat);
           registerMesh(manusId, thumbMesh);
           root.add(thumbMesh);

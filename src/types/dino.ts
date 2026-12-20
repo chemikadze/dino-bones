@@ -10,6 +10,8 @@ export type BodyPlanType =
   | 'theropod-cryolophosaurus'
   | 'theropod-monolophosaurus'
   | 'theropod-allosaur'
+  | 'theropod-carcharodontosaur'
+  | 'theropod-megaraptor'
   | 'theropod-abelisaur'
   | 'theropod-dromaeosaur'
   | 'theropod-therizinosaur'
@@ -20,6 +22,7 @@ export type BodyPlanType =
   | 'ankylosaur-sauropelta'
   | 'ankylosaur-euoplocephalus'
   | 'pachycephalosaur'
+  | 'pterosaur-azhdarchid'
   | 'pliosaur'
   | 'mosasaur';
 
