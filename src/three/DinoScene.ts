@@ -266,9 +266,11 @@ export class DinoScene {
       case 'front':
         this.camPosGoal = new THREE.Vector3(box.max.x + dist * 0.68, center.y * 1.06, dist * 0.3);
         break;
-      case 'top':
-        this.camPosGoal = new THREE.Vector3(center.x, dist * 1.1, 0.5);
+      case 'top': {
+        const topDist = this.computeFitDistance(new THREE.Vector3(size.x, size.z, size.y), 1.24);
+        this.camPosGoal = new THREE.Vector3(center.x, center.y + topDist, 0.5);
         break;
+      }
     }
   }
 

@@ -2,6 +2,7 @@ import type { SpeciesSpec } from '../types/dino';
 import { SPECIES_PACK_2 } from './speciesPack2';
 import { SPECIES_PACK_3 } from './speciesPack3';
 import { SPECIES_PACK_4 } from './speciesPack4';
+import { SPECIES_PACK_5 } from './speciesPack5';
 
 export const SPECIES_LIST: SpeciesSpec[] = [
   {
@@ -2300,4 +2301,5 @@ export const SPECIES_LIST: SpeciesSpec[] = [
   ...SPECIES_PACK_2,
   ...SPECIES_PACK_3,
   ...SPECIES_PACK_4,
+  ...SPECIES_PACK_5,
 ];

@@ -13,6 +13,8 @@ export type BodyPlanType =
   | 'theropod-carcharodontosaur'
   | 'theropod-megaraptor'
   | 'theropod-abelisaur'
+  | 'theropod-rajasaur'
+  | 'theropod-oviraptorosaur'
   | 'theropod-dromaeosaur'
   | 'theropod-therizinosaur'
   | 'hadrosaur-parasaurolophus'
@@ -24,6 +26,7 @@ export type BodyPlanType =
   | 'pachycephalosaur'
   | 'pterosaur-azhdarchid'
   | 'pliosaur'
+  | 'plesiosaur-elasmosaur'
   | 'mosasaur';
 
 export type ViewMode = 'all' | 'found-only' | 'ghost-speculated';
@@ -145,6 +148,7 @@ export interface SpeciesSpec {
   summary: string;
   bodyPlan: BodyPlanType;
   sauropodStyle?: 'titanosaur' | 'diplodocid' | 'brachiosaur';
+  hasTwinSpines?: boolean;
   isAquatic?: boolean;
   hasTailFluke?: boolean;
   spine: SpineCurveConfig;

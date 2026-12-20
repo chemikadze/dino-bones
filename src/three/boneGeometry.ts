@@ -1636,6 +1636,202 @@ export function buildSkullAndJaw(
     const jawMesh = new THREE.Mesh(jawGeo, jawMat);
     registerJaw(jawMesh);
     jawGroup.add(jawMesh);
+  } else if (bodyPlan === 'plesiosaur-elasmosaur') {
+    // Elasmosaurus: compact, sleek triangular marine reptile skull with long needle-like interlocking fish teeth
+    const craniumShape = new THREE.Shape();
+    craniumShape.moveTo(-0.44 * sx, -0.04 * sy);
+    craniumShape.lineTo(-0.44 * sx, 0.36 * sy);
+    craniumShape.quadraticCurveTo(-0.1 * sx, 0.34 * sy, 0.28 * sx, 0.16 * sy);
+    craniumShape.lineTo(0.52 * sx, 0.05 * sy);
+    craniumShape.lineTo(0.5 * sx, -0.07 * sy);
+    craniumShape.lineTo(-0.42 * sx, -0.07 * sy);
+    craniumShape.closePath();
+
+    const orbit = new THREE.Path();
+    orbit.absellipse(-0.08 * sx, 0.16 * sy, 0.085 * sx, 0.09 * sy, 0, Math.PI * 2, true, 0);
+    craniumShape.holes.push(orbit);
+
+    const temporal = new THREE.Path();
+    temporal.absellipse(-0.3 * sx, 0.18 * sy, 0.09 * sx, 0.11 * sy, 0, Math.PI * 2, true, 0);
+    craniumShape.holes.push(temporal);
+
+    const skullGeo = new THREE.ExtrudeGeometry(craniumShape, {
+      depth: 0.56 * sz,
+      bevelEnabled: true,
+      bevelThickness: 0.04 * sz,
+      bevelSize: 0.025 * sy,
+      bevelSegments: 2,
+    });
+    skullGeo.translate(0, 0, -0.28 * sz);
+    const skullMesh = new THREE.Mesh(skullGeo, skullMat);
+    registerSkull(skullMesh);
+    skullGroup.add(skullMesh);
+
+    // Long slender needle-like fish-trap teeth
+    for (let i = 0; i < 11; i++) {
+      const t = i / 10;
+      const toothLen = (0.14 + Math.sin(t * Math.PI) * 0.08) * sy;
+      const toothGeo = new THREE.ConeGeometry(0.011 * sx, toothLen, 5);
+      toothGeo.rotateX(Math.PI);
+      for (const side of [-1, 1]) {
+        const tooth = new THREE.Mesh(toothGeo, skullMat);
+        tooth.position.set((-0.08 + t * 0.56) * sx, -0.1 * sy, side * 0.22 * sz);
+        tooth.rotation.x = side * 0.18; // slightly splayed fish trap
+        registerSkull(tooth);
+        skullGroup.add(tooth);
+      }
+    }
+
+    const jawShape = new THREE.Shape();
+    jawShape.moveTo(-0.42 * sx, -0.08 * sy);
+    jawShape.lineTo(0.49 * sx, -0.09 * sy);
+    jawShape.lineTo(0.47 * sx, -0.2 * sy);
+    jawShape.lineTo(-0.38 * sx, -0.22 * sy);
+    jawShape.closePath();
+
+    const jawGeo = new THREE.ExtrudeGeometry(jawShape, {
+      depth: 0.48 * sz,
+      bevelEnabled: true,
+      bevelThickness: 0.035 * sz,
+      bevelSize: 0.02 * sy,
+      bevelSegments: 2,
+    });
+    jawGeo.translate(0, 0, -0.24 * sz);
+    const jawMesh = new THREE.Mesh(jawGeo, jawMat);
+    jawMesh.rotation.z = -0.14;
+    registerJaw(jawMesh);
+    jawGroup.add(jawMesh);
+  } else if (bodyPlan === 'theropod-oviraptorosaur') {
+    // Gigantoraptor: short, deep, toothless parrot-like beak with rounded dorsal crest
+    const craniumShape = new THREE.Shape();
+    craniumShape.moveTo(-0.44 * sx, -0.04 * sy);
+    craniumShape.lineTo(-0.44 * sx, 0.44 * sy);
+    craniumShape.quadraticCurveTo(-0.18 * sx, 0.72 * sy, 0.14 * sx, 0.58 * sy);
+    craniumShape.quadraticCurveTo(0.42 * sx, 0.36 * sy, 0.46 * sx, -0.04 * sy);
+    craniumShape.lineTo(0.36 * sx, -0.16 * sy);
+    craniumShape.lineTo(0.2 * sx, -0.05 * sy);
+    craniumShape.lineTo(-0.4 * sx, -0.06 * sy);
+    craniumShape.closePath();
+
+    const orbit = new THREE.Path();
+    orbit.absellipse(-0.14 * sx, 0.24 * sy, 0.11 * sx, 0.12 * sy, 0, Math.PI * 2, true, 0);
+    craniumShape.holes.push(orbit);
+
+    const antorbital = new THREE.Path();
+    antorbital.absellipse(0.14 * sx, 0.18 * sy, 0.08 * sx, 0.09 * sy, 0, Math.PI * 2, true, 0);
+    craniumShape.holes.push(antorbital);
+
+    const skullGeo = new THREE.ExtrudeGeometry(craniumShape, {
+      depth: 0.52 * sz,
+      bevelEnabled: true,
+      bevelThickness: 0.05 * sz,
+      bevelSize: 0.03 * sy,
+      bevelSegments: 2,
+    });
+    skullGeo.translate(0, 0, -0.26 * sz);
+    const skullMesh = new THREE.Mesh(skullGeo, skullMat);
+    registerSkull(skullMesh);
+    skullGroup.add(skullMesh);
+
+    // Broad deep toothless lower jaw (the signature fossil actually preserved in LH V0011!)
+    const jawShape = new THREE.Shape();
+    jawShape.moveTo(-0.42 * sx, -0.08 * sy);
+    jawShape.lineTo(0.36 * sx, -0.1 * sy);
+    jawShape.lineTo(0.38 * sx, -0.02 * sy);
+    jawShape.lineTo(0.3 * sx, -0.28 * sy);
+    jawShape.quadraticCurveTo(-0.08 * sx, -0.32 * sy, -0.38 * sx, -0.24 * sy);
+    jawShape.closePath();
+
+    const jawGeo = new THREE.ExtrudeGeometry(jawShape, {
+      depth: 0.46 * sz,
+      bevelEnabled: true,
+      bevelThickness: 0.045 * sz,
+      bevelSize: 0.028 * sy,
+      bevelSegments: 2,
+    });
+    jawGeo.translate(0, 0, -0.23 * sz);
+    const jawMesh = new THREE.Mesh(jawGeo, jawMat);
+    jawMesh.rotation.z = -0.12;
+    registerJaw(jawMesh);
+    jawGroup.add(jawMesh);
+  } else if (bodyPlan === 'theropod-rajasaur') {
+    // Rajasaurus: short deep abelisaurid skull topped by a single stout median "unicorn" horn crest!
+    const craniumShape = new THREE.Shape();
+    craniumShape.moveTo(-0.46 * sx, -0.06 * sy);
+    craniumShape.lineTo(-0.46 * sx, 0.52 * sy);
+    craniumShape.quadraticCurveTo(-0.04 * sx, 0.54 * sy, 0.32 * sx, 0.44 * sy);
+    craniumShape.quadraticCurveTo(0.5 * sx, 0.34 * sy, 0.48 * sx, 0.06 * sy);
+    craniumShape.lineTo(0.44 * sx, -0.08 * sy);
+    craniumShape.lineTo(-0.42 * sx, -0.09 * sy);
+    craniumShape.closePath();
+
+    const temporal = new THREE.Path();
+    temporal.absellipse(-0.3 * sx, 0.27 * sy, 0.072 * sx, 0.13 * sy, 0, Math.PI * 2, true, 0);
+    craniumShape.holes.push(temporal);
+
+    const orbit = new THREE.Path();
+    orbit.absellipse(-0.08 * sx, 0.31 * sy, 0.068 * sx, 0.115 * sy, 0, Math.PI * 2, true, 0);
+    craniumShape.holes.push(orbit);
+
+    const antorbital = new THREE.Path();
+    antorbital.absellipse(0.16 * sx, 0.2 * sy, 0.095 * sx, 0.1 * sy, 0, Math.PI * 2, true, 0);
+    craniumShape.holes.push(antorbital);
+
+    const skullGeo = new THREE.ExtrudeGeometry(craniumShape, {
+      depth: 0.6 * sz,
+      bevelEnabled: true,
+      bevelThickness: 0.055 * sz,
+      bevelSize: 0.036 * sy,
+      bevelSegments: 2,
+    });
+    skullGeo.translate(0, 0, -0.3 * sz);
+    const skullMesh = new THREE.Mesh(skullGeo, skullMat);
+    registerSkull(skullMesh);
+    skullGroup.add(skullMesh);
+
+    // Single stout median nasal-frontal "unicorn" horn crest
+    const hornCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0.06 * sx, 0.48 * sy, 0),
+      new THREE.Vector3(0.12 * sx, 0.68 * sy, 0),
+      new THREE.Vector3(0.16 * sx, 0.8 * sy, 0),
+    ]);
+    const hornGeo = createTaperedTubeGeometry(hornCurve, 10, 0.11 * sx, 0.025 * sx, 8);
+    const hornMesh = new THREE.Mesh(hornGeo, skullMat);
+    registerSkull(hornMesh);
+    skullGroup.add(hornMesh);
+
+    for (let i = 0; i < 8; i++) {
+      const t = i / 7;
+      const toothGeo = new THREE.ConeGeometry(0.016 * sx, 0.1 * sy, 5);
+      toothGeo.rotateX(Math.PI);
+      for (const side of [-1, 1]) {
+        const tooth = new THREE.Mesh(toothGeo, skullMat);
+        tooth.position.set((-0.02 + t * 0.42) * sx, -0.1 * sy, side * 0.22 * sz);
+        tooth.rotation.z = -0.1;
+        registerSkull(tooth);
+        skullGroup.add(tooth);
+      }
+    }
+
+    const jawShape = new THREE.Shape();
+    jawShape.moveTo(-0.42 * sx, -0.1 * sy);
+    jawShape.lineTo(0.42 * sx, -0.12 * sy);
+    jawShape.lineTo(0.39 * sx, -0.26 * sy);
+    jawShape.lineTo(-0.38 * sx, -0.27 * sy);
+    jawShape.closePath();
+
+    const jawGeo = new THREE.ExtrudeGeometry(jawShape, {
+      depth: 0.52 * sz,
+      bevelEnabled: true,
+      bevelThickness: 0.042 * sz,
+      bevelSize: 0.026 * sy,
+      bevelSegments: 2,
+    });
+    jawGeo.translate(0, 0, -0.26 * sz);
+    const jawMesh = new THREE.Mesh(jawGeo, jawMat);
+    jawMesh.rotation.z = -0.13;
+    registerJaw(jawMesh);
+    jawGroup.add(jawMesh);
   } else {
     // Tyrannosaur: deep, massive, wide-back bone-crushing skull with big fenestrae
     const craniumShape = new THREE.Shape();
@@ -1817,32 +2013,78 @@ export function buildFlipperMeshes(
   register: (mesh: THREE.Mesh) => void,
 ): THREE.Group {
   const g = new THREE.Group();
-  // Proximal humerus/femur shaft
-  const propGeo = createLongBoneGeometry(length * 0.34, width * 0.24, 1.5);
-  propGeo.rotateX(side * Math.PI * 0.44);
-  const prop = new THREE.Mesh(propGeo, mat);
-  prop.position.set(-length * 0.04, -length * 0.03, side * length * 0.16);
-  register(prop);
-  g.add(prop);
+  const up = new THREE.Vector3(0, 1, 0);
+  const placeSegment = (start: THREE.Vector3, end: THREE.Vector3, r: number, flare = 1.35) => {
+    const segLen = Math.max(0.02, start.distanceTo(end));
+    const geo = createLongBoneGeometry(segLen, r, flare);
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.copy(start).add(end).multiplyScalar(0.5);
+    const dir = end.clone().sub(start).normalize();
+    mesh.quaternion.setFromUnitVectors(up, dir);
+    register(mesh);
+    g.add(mesh);
+  };
 
-  // Splayed paddle digit rays sweeping outward & slightly back
+  // 1. Proximal propodial (humerus / femur) starting directly at the socket (0, 0, 0)
+  const propStart = new THREE.Vector3(0, 0, 0);
+  const propEnd = new THREE.Vector3(-length * 0.1, -length * 0.05, side * length * 0.34);
+  placeSegment(propStart, propEnd, width * 0.28, 1.55);
+
+  // 2. Paired short, broad epipodials (radius/ulna or tibia/fibula) anchoring the paddle blade
+  const wristFront = new THREE.Vector3(
+    propEnd.x + width * 0.36,
+    propEnd.y - length * 0.02,
+    propEnd.z + side * length * 0.14,
+  );
+  const wristBack = new THREE.Vector3(
+    propEnd.x - width * 0.42,
+    propEnd.y - length * 0.03,
+    propEnd.z + side * length * 0.13,
+  );
+  placeSegment(
+    propEnd.clone().add(new THREE.Vector3(width * 0.08, 0, 0)),
+    wristFront,
+    width * 0.2,
+    1.35,
+  );
+  placeSegment(
+    propEnd.clone().add(new THREE.Vector3(-width * 0.08, 0, 0)),
+    wristBack,
+    width * 0.2,
+    1.35,
+  );
+
+  // 3. Carpal/tarsal transverse joint bridge so all digits attach seamlessly with zero gap
+  const bridgeStart = wristFront.clone();
+  const bridgeEnd = wristBack.clone();
+  placeSegment(bridgeStart, bridgeEnd, width * 0.14, 1.15);
+
+  // 4. Five articulated hydrofoil digit rays sweeping symmetrically outward & backward
   const rays = 5;
+  const rayLengths = [0.46, 0.56, 0.54, 0.44, 0.32];
+  const sweepBack = [0.06, 0.2, 0.34, 0.48, 0.62]; // always negative X (posterior), never flipped!
   for (let i = 0; i < rays; i++) {
-    const t = i / (rays - 1); // 0=leading edge, 1=trailing edge
-    const rayLen = length * (0.72 - Math.abs(t - 0.35) * 0.32);
-    const rayGeo = createLongBoneGeometry(rayLen, width * 0.1, 1.25);
-    const ray = new THREE.Mesh(rayGeo, mat);
-    const angleBack = THREE.MathUtils.lerp(-0.18, 0.44, t);
-    const zSpan = side * (length * 0.28 + rayLen * 0.48);
-    ray.position.set(
-      -Math.sin(angleBack) * rayLen * 0.55 - length * 0.08,
-      -length * 0.08 - t * 0.04,
-      zSpan,
+    const t = i / (rays - 1);
+    const root = new THREE.Vector3().lerpVectors(wristFront, wristBack, t);
+    const rayLen = length * rayLengths[i];
+    const sweep = sweepBack[i];
+    const mid = root.clone().add(
+      new THREE.Vector3(
+        -rayLen * 0.46 * Math.sin(sweep),
+        -length * 0.025,
+        side * rayLen * 0.52 * Math.cos(sweep),
+      ),
     );
-    ray.rotation.x = side * Math.PI * 0.45;
-    ray.rotation.z = angleBack * side;
-    register(ray);
-    g.add(ray);
+    const tip = mid.clone().add(
+      new THREE.Vector3(
+        -rayLen * 0.52 * Math.sin(sweep + 0.16),
+        -length * 0.03,
+        side * rayLen * 0.46 * Math.cos(sweep + 0.16),
+      ),
+    );
+    const baseR = width * (0.115 - Math.abs(t - 0.3) * 0.028);
+    placeSegment(root, mid, baseR, 1.25);
+    placeSegment(mid, tip, baseR * 0.72, 1.18);
   }
   return g;
 }

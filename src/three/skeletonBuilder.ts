@@ -176,8 +176,26 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
     () => 0,
     (i) => (hasMidCervicals && i >= midStart && i < midEnd ? 'cervicals-mid' : 'cervicals'),
     2.4,
-    undefined,
-    isPterosaur ? 1.04 : 0.88,
+    species.hasTwinSpines
+      ? (idx, pos, _tangent, radius) => {
+          // Amargasaurus: iconic paired parallel tall curving neural spine prongs along the neck!
+          const tNorm = idx / Math.max(1, spine.neckCount - 1);
+          // Shortest near the head, tallest over the mid-posterior neck (~0.65 m)!
+          const prongLen = 0.24 + Math.pow(1 - tNorm * 0.72, 1.1) * 0.48;
+          const cervMat = getMaterial('cervicals');
+          for (const side of [1, -1] as const) {
+            const base = pos.clone().add(new THREE.Vector3(0, radius * 0.7, side * radius * 0.35));
+            const mid = base.clone().add(new THREE.Vector3(-prongLen * 0.16, prongLen * 0.56, side * prongLen * 0.14));
+            const tip = base.clone().add(new THREE.Vector3(-prongLen * 0.36, prongLen * 1.0, side * prongLen * 0.22));
+            const prongCurve = new THREE.CatmullRomCurve3([base, mid, tip]);
+            const prongGeo = createTaperedTubeGeometry(prongCurve, 10, radius * 0.26, 0.014, 6);
+            const prongMesh = new THREE.Mesh(prongGeo, cervMat);
+            registerMesh('cervicals', prongMesh);
+            root.add(prongMesh);
+          }
+        }
+      : undefined,
+    isPterosaur ? 1.04 : bodyPlan === 'plesiosaur-elasmosaur' ? 0.96 : 0.88,
   );
 
   // Dorsals (posterior -> anterior)
@@ -221,6 +239,24 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
         gastMesh.position.copy(pos);
         registerMesh('gastralia', gastMesh);
         root.add(gastMesh);
+      }
+
+      // Twin dorsal neural spine prongs (Amargasaurus!)
+      if (species.hasTwinSpines && idx >= 4) {
+        const boneId = idx < anteriorCutoff ? 'dorsals-posterior' : 'dorsals-anterior';
+        const spineMat = getMaterial(boneId);
+        const tAnt = (idx - 4) / Math.max(1, spine.dorsalCount - 5);
+        const prongLen = 0.28 + tAnt * 0.42;
+        for (const side of [1, -1] as const) {
+          const base = pos.clone().add(new THREE.Vector3(0, radius * 0.72, side * radius * 0.35));
+          const mid = base.clone().add(new THREE.Vector3(-prongLen * 0.14, prongLen * 0.56, side * prongLen * 0.12));
+          const tip = base.clone().add(new THREE.Vector3(-prongLen * 0.32, prongLen * 0.98, side * prongLen * 0.2));
+          const prongCurve = new THREE.CatmullRomCurve3([base, mid, tip]);
+          const prongGeo = createTaperedTubeGeometry(prongCurve, 10, radius * 0.24, 0.014, 6);
+          const prongMesh = new THREE.Mesh(prongGeo, spineMat);
+          registerMesh(boneId, prongMesh);
+          root.add(prongMesh);
+        }
       }
     },
   );
@@ -288,7 +324,7 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
   const hipY = limbs.hipHeight;
   const hipW = limbs.hipWidth;
 
-  const iliumScale = bodyPlan === 'sauropod' ? 2.1 : Math.max(0.22, hipY * 0.52);
+  const iliumScale = Math.max(0.22, hipY * (bodyPlan === 'sauropod' ? 0.48 : 0.44));
   const iliumGeo = createIliumGeometry(iliumScale, iliumScale * 0.82, iliumScale * 0.11);
   for (const side of [1, -1] as const) {
     const iliumMesh = new THREE.Mesh(iliumGeo, getMaterial('ilium'));
@@ -907,6 +943,8 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
   if (bodyPlan === 'sauropod') {
     stanchions.push([spine.neckPoints[2][0], spine.neckPoints[2][1] - 0.1]);
     stanchions.push([spine.tailPoints[2][0], spine.tailPoints[2][1] - 0.1]);
+  } else if (bodyPlan === 'plesiosaur-elasmosaur') {
+    stanchions.push([spine.neckPoints[2][0], spine.neckPoints[2][1] - 0.08]);
   }
   for (const [sxPos, topY] of stanchions) {
     const safeTop = Math.max(0.18, topY);
