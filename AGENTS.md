@@ -17,5 +17,17 @@
 - Reset `.inspector-panel` `scrollTop = 0` when switching species; on bone selection, scroll `#bone-detail-card` into view without competing `scrollIntoView()` calls on inventory buttons.
 - Maintain light/dark support (`color-scheme: light dark`, `light-dark()` with `prefers-color-scheme` fallback) and sync Three.js background/grid colors on theme changes.
 
+## Project Structure
+- `src/data/` — species specifications (packs 1–5) and clade tree data (`cladeTree.ts`).
+- `src/three/` — Three.js scene (`DinoScene.ts`), procedural bone geometry (`boneGeometry.ts`), and skeleton builder (`skeletonBuilder.ts`).
+- `src/ui/` — Tree of Clades modal view (`cladeTreeView.ts`).
+- `src/styles/` — light/dark stylesheets.
+- `src/types/` — TypeScript interfaces.
+
+## Development & Deployment
+- Dev server: `npm run dev`; production build: `npm run build` (`tsc --noEmit && vite build` → `dist/`); local preview: `npm run preview`.
+- Static deployment: `vite.config.ts` sets `base: './'` for subpath hosting on GitHub Pages. Run `make deploy` (executes `./deploy.sh`) to build `dist/`, add `.nojekyll`, and force-push only `dist/` to the `gh-pages` branch (override with `REMOTE=<url-or-name>` or `DEPLOY_BRANCH=<branch>`).
+- GitHub Pages must be configured under **Settings → Pages → Source: Deploy from a branch** → `gh-pages` / `/ (root)`.
+
 ## Verification
 - After edits, run `npm run build` (`tsc --noEmit && vite build`) before reporting completion.
