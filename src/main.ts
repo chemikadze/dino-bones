@@ -2,6 +2,9 @@ import { getWikipediaUrl, SPECIES_LIST } from './data/species';
 import { DinoScene } from './three/DinoScene';
 import type { BoneRecord, PreservationStatus, SpeciesSpec, ViewMode } from './types/dino';
 import { CladeTreeView } from './ui/cladeTreeView';
+import { TextView } from './ui/textView';
+
+type AppView = '3d' | 'text';
 
 const STATUS_LABELS: Record<PreservationStatus, string> = {
   found: 'Found (Fossil)',
@@ -24,6 +27,9 @@ function getEl<T extends HTMLElement>(id: string): T {
 }
 
 const canvasContainer = getEl<HTMLDivElement>('canvas-container');
+const workspace3d = getEl<HTMLDivElement>('workspace-3d');
+const textViewContainer = getEl<HTMLElement>('text-view');
+const openTextViewBtn = getEl<HTMLButtonElement>('open-text-view-btn');
 const speciesSelect = getEl<HTMLSelectElement>('species-select');
 const openCladeTreeBtn = getEl<HTMLButtonElement>('open-clade-tree-btn');
 const sidebarCladeBtn = getEl<HTMLButtonElement>('sidebar-clade-btn');
@@ -65,6 +71,7 @@ const hoverTooltipName = getEl<HTMLSpanElement>('hover-tooltip-name');
 const srAnnouncer = getEl<HTMLDivElement>('sr-announcer');
 
 let currentSpecies: SpeciesSpec = SPECIES_LIST[0];
+let appView: AppView = '3d';
 let selectedBoneId: string | null = null;
 let listFilter: 'all' | 'found' | 'speculated' = 'all';
 let showHumanScale = true;
@@ -100,6 +107,27 @@ const scene = new DinoScene(canvasContainer, {
 
 const cladeTreeView = new CladeTreeView({
   speciesList: SPECIES_LIST,
+  onSelectSpecies: (speciesId) => {
+    speciesSelect.value = speciesId;
+    loadSpeciesById(speciesId);
+  },
+  onAnnounce: announce,
+});
+
+const textView = new TextView({
+  container: textViewContainer,
+  speciesList: SPECIES_LIST,
+  onSwitchTo3D: (boneId) => {
+    setAppView('3d', 'push');
+    if (boneId) {
+      requestAnimationFrame(() => {
+        selectBone(boneId, true);
+      });
+    }
+  },
+  onOpenCladeTree: (speciesId) => {
+    cladeTreeView.open(speciesId);
+  },
   onSelectSpecies: (speciesId) => {
     speciesSelect.value = speciesId;
     loadSpeciesById(speciesId);
@@ -248,14 +276,50 @@ function getInitialSpecies(): SpeciesSpec {
   return SPECIES_LIST[0];
 }
 
-function syncUrlSpecies(speciesId: string, mode: 'push' | 'replace'): void {
+function getInitialAppView(): AppView {
+  const param = new URLSearchParams(window.location.search).get('view');
+  return param === 'text' ? 'text' : '3d';
+}
+
+function setAppView(next: AppView, historyMode: 'push' | 'replace' | 'none' = 'push'): void {
+  appView = next;
+  const isText = next === 'text';
+
+  document.body.dataset.layout = next;
+  workspace3d.hidden = isText;
+  textViewContainer.hidden = !isText;
+  hoverTooltip.hidden = true;
+
+  for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-app-view]')) {
+    btn.setAttribute('aria-pressed', btn.dataset.appView === next ? 'true' : 'false');
+  }
+
+  scene.setPaused(isText);
+
+  if (historyMode !== 'none') {
+    syncUrlState(currentSpecies.id, next, historyMode);
+  }
+
+  announce(isText ? `Switched to text reading view for ${currentSpecies.name}.` : `Switched to 3D skeleton view for ${currentSpecies.name}.`);
+}
+
+function syncUrlState(speciesId: string, view: AppView, mode: 'push' | 'replace'): void {
   const url = new URL(window.location.href);
-  if (url.searchParams.get('species') === speciesId && mode === 'push') return;
+  const currentParam = url.searchParams.get('species');
+  const currentViewParam = url.searchParams.get('view') === 'text' ? 'text' : '3d';
+  if (currentParam === speciesId && currentViewParam === view && mode === 'push') return;
+
   url.searchParams.set('species', speciesId);
-  if (mode === 'push') {
-    window.history.pushState({ species: speciesId }, '', url);
+  if (view === 'text') {
+    url.searchParams.set('view', 'text');
   } else {
-    window.history.replaceState({ species: speciesId }, '', url);
+    url.searchParams.delete('view');
+  }
+
+  if (mode === 'push') {
+    window.history.pushState({ species: speciesId, view }, '', url);
+  } else {
+    window.history.replaceState({ species: speciesId, view }, '', url);
   }
 }
 
@@ -271,8 +335,9 @@ function loadSpeciesById(speciesId: string, historyMode: 'push' | 'replace' | 'n
   renderSpeciesInfo(found);
   renderBoneDetail(null);
   renderInventoryList();
+  textView.setSpecies(found, true);
   if (historyMode !== 'none') {
-    syncUrlSpecies(found.id, historyMode);
+    syncUrlState(found.id, appView, historyMode);
   }
   if (inspectorPanel) {
     inspectorPanel.scrollTop = 0;
@@ -292,6 +357,25 @@ openCladeTreeBtn.addEventListener('click', () => {
 sidebarCladeBtn.addEventListener('click', () => {
   cladeTreeView.open(currentSpecies.id);
 });
+
+openTextViewBtn.addEventListener('click', () => {
+  const boneToReveal = selectedBoneId;
+  setAppView('text', 'push');
+  if (boneToReveal) {
+    requestAnimationFrame(() => {
+      textView.scrollToBone(boneToReveal);
+    });
+  }
+});
+
+for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-app-view]')) {
+  btn.addEventListener('click', () => {
+    const next = btn.dataset.appView as AppView;
+    if (next !== appView) {
+      setAppView(next, 'push');
+    }
+  });
+}
 
 for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-view-mode]')) {
   btn.addEventListener('click', () => {
@@ -363,19 +447,25 @@ window.addEventListener('keydown', (e) => {
   if (cladeDialog instanceof HTMLDialogElement && cladeDialog.open) {
     return;
   }
-  if (e.key === 'Escape' && selectedBoneId) {
+  if (e.key === 'Escape' && appView === '3d' && selectedBoneId) {
     selectBone(null, false);
   }
 });
 
 window.addEventListener('popstate', () => {
-  const next = getInitialSpecies();
-  if (next.id !== currentSpecies.id) {
-    loadSpeciesById(next.id, 'none');
+  const nextSpecies = getInitialSpecies();
+  const nextView = getInitialAppView();
+  if (nextSpecies.id !== currentSpecies.id) {
+    loadSpeciesById(nextSpecies.id, 'none');
+  }
+  if (nextView !== appView) {
+    setAppView(nextView, 'none');
   }
 });
 
 // Initialize
 currentSpecies = getInitialSpecies();
+appView = getInitialAppView();
 populateSpeciesSelect();
-loadSpeciesById(currentSpecies.id, 'replace');
+loadSpeciesById(currentSpecies.id, 'none');
+setAppView(appView, 'replace');

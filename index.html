@@ -61,7 +61,17 @@
           </button>
         </div>
 
-        <fieldset class="segmented-control">
+        <fieldset class="segmented-control layout-toggle">
+          <legend class="visually-hidden">Display layout</legend>
+          <button type="button" class="seg-btn" data-app-view="3d" aria-pressed="true">
+            3D View
+          </button>
+          <button type="button" class="seg-btn" data-app-view="text" aria-pressed="false">
+            Text View
+          </button>
+        </fieldset>
+
+        <fieldset class="segmented-control" data-3d-only>
           <legend class="visually-hidden">Skeleton visibility mode</legend>
           <button type="button" class="seg-btn" data-view-mode="all" aria-pressed="true">
             All Bones
@@ -81,6 +91,7 @@
             class="icon-btn"
             aria-pressed="true"
             aria-label="Toggle 1.8 meter human scale reference"
+            data-3d-only
           >
             1.8m Scale
           </button>
@@ -96,7 +107,7 @@
       </div>
     </header>
 
-    <div class="workspace">
+    <div id="workspace-3d" class="workspace">
       <main class="viewport-stage" aria-label="Interactive 3D dinosaur skeleton">
         <div id="canvas-container" class="canvas-container"></div>
 
@@ -197,6 +208,9 @@
               <span>Wikipedia</span>
               <span aria-hidden="true">↗</span>
             </a>
+            <button type="button" id="open-text-view-btn" class="wiki-link text-view-link-btn">
+              <span>Text View</span>
+            </button>
           </div>
         </section>
 
@@ -240,6 +254,8 @@
         </section>
       </aside>
     </div>
+
+    <section id="text-view" class="text-view" aria-label="Species and bone reading view" hidden></section>
 
     <dialog id="clade-tree-dialog" class="clade-dialog" closedby="any" aria-labelledby="clade-dialog-title">
       <div class="clade-dialog-header">

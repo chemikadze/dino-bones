@@ -41,6 +41,8 @@ export class DinoScene {
 
   private camTargetGoal: THREE.Vector3 | null = null;
   private camPosGoal: THREE.Vector3 | null = null;
+  private paused = false;
+  private needsFitOnResume = false;
 
   constructor(container: HTMLElement, callbacks: SceneCallbacks) {
     this.container = container;
@@ -193,7 +195,32 @@ export class DinoScene {
       this.humanFigure.position.set(built.bounds.max.x + Math.max(0.85, spanX * 0.1), 0, Math.max(0.35, built.bounds.max.z * 0.4));
     }
 
-    this.resetCamera(true);
+    if (this.paused || this.container.clientWidth === 0 || this.container.clientHeight === 0) {
+      this.needsFitOnResume = true;
+    } else {
+      this.resetCamera(true);
+      this.needsFitOnResume = false;
+    }
+  }
+
+  public setPaused(paused: boolean): void {
+    if (this.paused === paused) return;
+    this.paused = paused;
+    if (paused) {
+      cancelAnimationFrame(this.animFrameId);
+      this.animFrameId = 0;
+      this.onPointerLeave();
+      return;
+    }
+    this.handleResize();
+    if (this.needsFitOnResume && this.container.clientWidth > 0 && this.container.clientHeight > 0) {
+      this.resetCamera(true);
+      this.needsFitOnResume = false;
+    }
+    this.renderer.render(this.scene, this.camera);
+    if (!this.animFrameId) {
+      this.animate();
+    }
   }
 
   public setViewMode(mode: ViewMode): void {
@@ -347,14 +374,23 @@ export class DinoScene {
   };
 
   private handleResize(): void {
-    const width = Math.max(1, this.container.clientWidth);
-    const height = Math.max(1, this.container.clientHeight);
+    const width = this.container.clientWidth;
+    const height = this.container.clientHeight;
+    if (width === 0 || height === 0) return;
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
+    if (this.needsFitOnResume) {
+      this.resetCamera(true);
+      this.needsFitOnResume = false;
+    }
   }
 
   private animate = (): void => {
+    if (this.paused) {
+      this.animFrameId = 0;
+      return;
+    }
     this.animFrameId = requestAnimationFrame(this.animate);
 
     if (this.camTargetGoal && this.camPosGoal) {
