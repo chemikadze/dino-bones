@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Argentinosaurus | Dinosaur Fossil Completeness 3D Atlas</title>
+    <script type="module" crossorigin src="./assets/index-Df64FAyJ.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DldqndNA.css">
+  </head>
+  <body>
+    <header class="app-header">
+      <div class="brand">
+        <svg class="brand-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <path d="M4 18c2-4 5-6 9-6 3 0 5-2 7-5" stroke-linecap="round" />
+          <circle cx="19" cy="6" r="2" />
+          <path d="M8 13v6M13 12v7" stroke-linecap="round" />
+        </svg>
+        <div>
+          <div class="app-title-row">
+            <h1 class="app-title">PaleoBone 3D</h1>
+            <a
+              href="https://github.com/chemikadze/dino-bones"
+              class="github-link"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="View source on GitHub"
+              title="View source on GitHub"
+            >
+              <svg class="github-icon" aria-hidden="true" viewBox="0 0 16 16" fill="currentColor">
+                <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z" />
+              </svg>
+            </a>
+          </div>
+          <p class="app-subtitle">Found Fossils vs. Speculated Skeletons</p>
+        </div>
+      </div>
+
+      <div class="header-controls">
+        <div class="control-group">
+          <label class="control-label" for="species-select">Species</label>
+          <select id="species-select" name="species" class="species-select">
+            <button>
+              <selectedcontent></selectedcontent>
+            </button>
+          </select>
+          <button
+            type="button"
+            id="open-clade-tree-btn"
+            class="icon-btn clade-trigger-btn"
+            aria-haspopup="dialog"
+            aria-controls="clade-tree-dialog"
+          >
+            <svg class="btn-icon" aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="4" cy="10" r="2" />
+              <circle cx="16" cy="4.5" r="2" />
+              <circle cx="16" cy="10" r="2" />
+              <circle cx="16" cy="15.5" r="2" />
+              <path d="M6 10h8M10 10V4.5h4M10 10v5.5h4" />
+            </svg>
+            <span>Clade Tree</span>
+          </button>
+        </div>
+
+        <fieldset class="segmented-control layout-toggle">
+          <legend class="visually-hidden">Display layout</legend>
+          <button type="button" class="seg-btn" data-app-view="3d" aria-pressed="true">
+            3D View
+          </button>
+          <button type="button" class="seg-btn" data-app-view="text" aria-pressed="false">
+            Text View
+          </button>
+        </fieldset>
+
+        <fieldset class="segmented-control" data-3d-only>
+          <legend class="visually-hidden">Skeleton visibility mode</legend>
+          <button type="button" class="seg-btn" data-view-mode="all" aria-pressed="true">
+            All Bones
+          </button>
+          <button type="button" class="seg-btn" data-view-mode="ghost-speculated" aria-pressed="false">
+            X-Ray Speculated
+          </button>
+          <button type="button" class="seg-btn" data-view-mode="found-only" aria-pressed="false">
+            Found Only
+          </button>
+        </fieldset>
+
+        <div class="utility-buttons">
+          <button
+            type="button"
+            id="toggle-scale-btn"
+            class="icon-btn"
+            aria-pressed="true"
+            aria-label="Toggle 1.8 meter human scale reference"
+            data-3d-only
+          >
+            1.8m Scale
+          </button>
+          <button
+            type="button"
+            id="theme-toggle-btn"
+            class="icon-btn"
+            aria-label="Toggle color theme"
+          >
+            Theme: Auto
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <div id="workspace-3d" class="workspace">
+      <main class="viewport-stage" aria-label="Interactive 3D dinosaur skeleton">
+        <div id="canvas-container" class="canvas-container"></div>
+
+        <!-- Legend & Camera Controls HUD -->
+        <div class="hud-top-left">
+          <div class="legend-card" role="region" aria-label="Fossil preservation key">
+            <span class="legend-item">
+              <span class="swatch swatch-found" aria-hidden="true"></span>
+              <span>Found (Fossilized)</span>
+            </span>
+            <span class="legend-item">
+              <span class="swatch swatch-partial" aria-hidden="true"></span>
+              <span>Partial / Referred</span>
+            </span>
+            <span class="legend-item">
+              <span class="swatch swatch-speculated" aria-hidden="true"></span>
+              <span>Speculated (Reconstructed)</span>
+            </span>
+          </div>
+        </div>
+
+        <div class="hud-bottom-left">
+          <div class="camera-bar" role="toolbar" aria-label="Camera views">
+            <button type="button" class="cam-btn" data-cam="three-quarter">3/4 View</button>
+            <button type="button" class="cam-btn" data-cam="profile">Side Profile</button>
+            <button type="button" class="cam-btn" data-cam="front">Front</button>
+            <button type="button" class="cam-btn" data-cam="top">Top</button>
+            <button type="button" class="cam-btn" id="reset-cam-btn">Reset</button>
+          </div>
+          <p class="hint-text">Drag to orbit · Scroll to zoom · Click any bone to inspect</p>
+        </div>
+
+        <!-- Floating hover tooltip -->
+        <div id="hover-tooltip" class="hover-tooltip" hidden>
+          <span id="hover-tooltip-status" class="status-pill"></span>
+          <strong id="hover-tooltip-name"></strong>
+        </div>
+      </main>
+
+      <aside class="inspector-panel" aria-label="Species and bone details">
+        <section class="species-card">
+          <div class="species-header">
+            <h2 id="species-name" class="species-name"></h2>
+            <p class="species-scientific-row">
+              <span id="species-scientific" class="species-scientific"></span>
+              <button
+                type="button"
+                id="sidebar-clade-btn"
+                class="clade-inline-btn"
+                title="View this specimen in the clade tree"
+              >
+                <span id="species-clade-text"></span>
+                <span aria-hidden="true">↗</span>
+              </button>
+            </p>
+          </div>
+
+          <dl class="facts-grid">
+            <div class="fact-item">
+              <dt>Era</dt>
+              <dd id="fact-period"></dd>
+            </div>
+            <div class="fact-item">
+              <dt>Length</dt>
+              <dd id="fact-length"></dd>
+            </div>
+            <div class="fact-item">
+              <dt>Mass</dt>
+              <dd id="fact-mass"></dd>
+            </div>
+            <div class="fact-item">
+              <dt>Location</dt>
+              <dd id="fact-location"></dd>
+            </div>
+          </dl>
+
+          <div class="completeness-box">
+            <div class="completeness-header">
+              <span class="completeness-title">Fossil Completeness</span>
+              <strong id="completeness-pct" class="completeness-pct"></strong>
+            </div>
+            <div class="completeness-track" role="img" aria-label="Skeleton completeness bar">
+              <div id="completeness-fill" class="completeness-fill"></div>
+            </div>
+            <p id="completeness-counts" class="completeness-counts"></p>
+          </div>
+
+          <p id="species-summary" class="species-summary"></p>
+          <p id="species-specimen" class="species-specimen"></p>
+          <div class="species-links">
+            <a
+              id="species-wiki-link"
+              class="wiki-link"
+              href="https://en.wikipedia.org/wiki/Argentinosaurus"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span>Wikipedia</span>
+              <span aria-hidden="true">↗</span>
+            </a>
+            <button type="button" id="open-text-view-btn" class="wiki-link text-view-link-btn">
+              <span>Text View</span>
+            </button>
+          </div>
+        </section>
+
+        <section id="bone-detail-card" class="bone-detail-card" aria-live="polite">
+          <div class="bone-detail-empty" id="bone-detail-empty">
+            <h3>Select a Bone</h3>
+            <p>Click any bone on the 3D skeleton or pick one from the inventory below to inspect its fossil record and specimen citation.</p>
+          </div>
+          <div id="bone-detail-content" hidden>
+            <div class="bone-detail-top">
+              <span id="detail-status-badge" class="status-pill"></span>
+              <button type="button" id="clear-bone-btn" class="text-btn">Clear</button>
+            </div>
+            <h3 id="detail-bone-name" class="detail-bone-name"></h3>
+            <p id="detail-bone-region" class="detail-bone-meta"></p>
+            <dl class="detail-specs">
+              <div>
+                <dt>Specimen / Source</dt>
+                <dd id="detail-specimen"></dd>
+              </div>
+              <div>
+                <dt>Dimensions</dt>
+                <dd id="detail-dimensions"></dd>
+              </div>
+            </dl>
+            <p id="detail-description" class="detail-description"></p>
+            <button type="button" id="focus-bone-btn" class="primary-btn">Focus Camera on Bone</button>
+          </div>
+        </section>
+
+        <section class="inventory-section">
+          <div class="inventory-header">
+            <h3>Skeletal Inventory</h3>
+            <div class="filter-pills" role="group" aria-label="Filter bone list by preservation status">
+              <button type="button" class="filter-pill" data-filter="all" aria-pressed="true">All</button>
+              <button type="button" class="filter-pill" data-filter="found" aria-pressed="false">Found</button>
+              <button type="button" class="filter-pill" data-filter="speculated" aria-pressed="false">Speculated</button>
+            </div>
+          </div>
+          <ul id="bone-inventory-list" class="bone-inventory-list"></ul>
+        </section>
+      </aside>
+    </div>
+
+    <section id="text-view" class="text-view" aria-label="Species and bone reading view" hidden></section>
+
+    <dialog id="clade-tree-dialog" class="clade-dialog" closedby="any" aria-labelledby="clade-dialog-title">
+      <div class="clade-dialog-header">
+        <div class="clade-dialog-heading">
+          <h1 id="clade-dialog-title" class="clade-dialog-title">Tree of Clades</h1>
+          <p id="clade-tree-stats" class="clade-dialog-stats"></p>
+        </div>
+        <div class="clade-dialog-actions">
+          <div class="clade-zoom-controls" role="group" aria-label="Zoom clade tree">
+            <button type="button" id="clade-zoom-out-btn" class="cam-btn clade-zoom-btn" aria-label="Zoom out">&minus;</button>
+            <button type="button" id="clade-zoom-reset-btn" class="cam-btn clade-zoom-readout" aria-label="Reset zoom to 100%" title="Reset zoom to 100%">100%</button>
+            <button type="button" id="clade-zoom-in-btn" class="cam-btn clade-zoom-btn" aria-label="Zoom in">+</button>
+            <button type="button" id="clade-zoom-fit-btn" class="cam-btn" aria-label="Fit tree to view">Fit</button>
+          </div>
+          <button type="button" id="clade-expand-all-btn" class="cam-btn">Expand All</button>
+          <button type="button" id="clade-collapse-all-btn" class="cam-btn">Collapse</button>
+          <form method="dialog">
+            <button type="submit" class="icon-btn clade-close-btn" aria-label="Close clade tree">Close</button>
+          </form>
+        </div>
+      </div>
+
+      <div class="clade-toolbar">
+        <div class="clade-search-wrap">
+          <label class="visually-hidden" for="clade-search-input">Search specimens or clades</label>
+          <input
+            type="search"
+            id="clade-search-input"
+            class="clade-search-input"
+            placeholder="Search species, clade, period, or location..."
+            autocomplete="off"
+          />
+        </div>
+
+        <div class="clade-filter-group" role="group" aria-label="Filter specimens in clade tree">
+          <button type="button" class="filter-pill" data-clade-filter="all" aria-pressed="true">All</button>
+          <button type="button" class="filter-pill" data-clade-filter="dinosaurs" aria-pressed="false">Dinosaurs</button>
+          <button type="button" class="filter-pill" data-clade-filter="marine-flying" aria-pressed="false">Marine &amp; Flying</button>
+          <button type="button" class="filter-pill" data-clade-filter="high" aria-pressed="false">&ge;65% Known</button>
+          <button type="button" class="filter-pill" data-clade-filter="sparse" aria-pressed="false">&lt;25% Sparse</button>
+        </div>
+
+        <div class="clade-legend" aria-label="Completeness color key">
+          <span class="legend-item"><span class="swatch swatch-found" aria-hidden="true"></span><span>&ge;70%</span></span>
+          <span class="legend-item"><span class="swatch swatch-partial" aria-hidden="true"></span><span>30–69%</span></span>
+          <span class="legend-item"><span class="swatch swatch-speculated" aria-hidden="true"></span><span>&lt;30%</span></span>
+          <span class="clade-legend-note"><span class="clade-note-badge" aria-hidden="true">?</span> Placement debated</span>
+        </div>
+      </div>
+
+      <div id="clade-tree-container" class="clade-tree-scroll" tabindex="-1"></div>
+
+      <div id="clade-preview-bar" class="clade-preview-bar" aria-live="polite"></div>
+    </dialog>
+
+    <div id="sr-announcer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+  </body>
+</html>
