@@ -2328,12 +2328,71 @@ export function createStegosaurPlateGeometry(
 }
 
 /**
- * Creates a rounded-conical osteoderm armor scute for ankylosaurs / nodosaurs.
+ * Creates a keeled, beveled osteoderm armor scute for ankylosaurs / nodosaurs.
  */
 export function createOsteodermScuteGeometry(scale: number): THREE.BufferGeometry {
-  const geo = new THREE.ConeGeometry(scale, scale * 0.68, 7);
-  geo.scale(1.25, 1, 0.85);
-  return geo;
+  const s = scale;
+  return createLoftedGeometry(
+    [
+      { pos: new THREE.Vector3(0, -s * 0.14, 0), rx: s * 1.18, ry: s * 0.85 },
+      { pos: new THREE.Vector3(0, s * 0.18, 0), rx: s * 0.92, ry: s * 0.62 },
+      { pos: new THREE.Vector3(-s * 0.08, s * 0.56, 0), rx: s * 0.48, ry: s * 0.16 },
+    ],
+    6,
+    true,
+    new THREE.Vector3(1, 0, 0),
+  );
+}
+
+/**
+ * Creates a sculpted double-lobed bony ankylosaur tail club (zero SphereGeometry!):
+ * distinct paired lateral osteoderm lobes separated by a central furrow over the tail handle.
+ */
+export function createTailClubGeometry(size: [number, number, number]): THREE.BufferGeometry {
+  const [sx, sy, sz] = size;
+  const parts: THREE.BufferGeometry[] = [];
+  // Two distinct rounded-keeled lateral bony lobes flanking the midline handle
+  for (const side of [1, -1] as const) {
+    const zOff = side * sz * 0.25;
+    const lobe = createLoftedGeometry(
+      [
+        { pos: new THREE.Vector3(sx * 0.46, 0, zOff * 0.52), rx: sy * 0.24, ry: sz * 0.15 },
+        { pos: new THREE.Vector3(sx * 0.16, 0, zOff * 1.05), rx: sy * 0.46, ry: sz * 0.31 },
+        { pos: new THREE.Vector3(-sx * 0.14, 0, zOff * 1.12), rx: sy * 0.5, ry: sz * 0.33 },
+        { pos: new THREE.Vector3(-sx * 0.42, 0, zOff * 0.62), rx: sy * 0.3, ry: sz * 0.19 },
+        { pos: new THREE.Vector3(-sx * 0.52, 0, zOff * 0.25), rx: sy * 0.14, ry: sz * 0.08 },
+      ],
+      6,
+      true,
+      new THREE.Vector3(0, 1, 0),
+    );
+    parts.push(lobe);
+  }
+  // Narrow central ossified handle bridge tying both lobes to the caudal vertebrae
+  const bridge = createLoftedGeometry(
+    [
+      { pos: new THREE.Vector3(sx * 0.52, 0, 0), rx: sy * 0.2, ry: sz * 0.16 },
+      { pos: new THREE.Vector3(-sx * 0.34, 0, 0), rx: sy * 0.24, ry: sz * 0.14 },
+    ],
+    5,
+    true,
+    new THREE.Vector3(0, 1, 0),
+  );
+  parts.push(bridge);
+
+  const positions: number[] = [];
+  const normals: number[] = [];
+  for (const p of parts) {
+    const g = p.index ? p.toNonIndexed() : p;
+    g.computeVertexNormals();
+    positions.push(...(g.attributes.position.array as Float32Array));
+    normals.push(...(g.attributes.normal.array as Float32Array));
+    p.dispose();
+  }
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  merged.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  return merged;
 }
 
 export interface FlipperPartBindings {
@@ -2359,7 +2418,6 @@ export function buildFlipperMeshes(
   parts?: FlipperPartBindings,
 ): THREE.Group {
   const g = new THREE.Group();
-  const up = new THREE.Vector3(0, 1, 0);
   const placeSegment = (
     start: THREE.Vector3,
     end: THREE.Vector3,
@@ -2367,13 +2425,21 @@ export function buildFlipperMeshes(
     flare = 1.35,
     segMat: THREE.Material = mat,
     segRegister: (mesh: THREE.Mesh) => void = register,
+    flattenY = 0.58,
   ) => {
-    const segLen = Math.max(0.02, start.distanceTo(end));
-    const geo = createLongBoneGeometry(segLen, r, flare);
+    const mid = start.clone().lerp(end, 0.5);
+    // Flattened elliptical hydrofoil bone loaf (lean 5-6 segs)
+    const geo = createLoftedGeometry(
+      [
+        { pos: start.clone(), rx: r * flare * 0.88, ry: r * flattenY * 1.1 },
+        { pos: mid, rx: r * 0.86, ry: r * flattenY * 0.85 },
+        { pos: end.clone(), rx: r * flare * 0.92, ry: r * flattenY * 1.05 },
+      ],
+      6,
+      true,
+      new THREE.Vector3(1, 0, 0),
+    );
     const mesh = new THREE.Mesh(geo, segMat);
-    mesh.position.copy(start).add(end).multiplyScalar(0.5);
-    const dir = end.clone().sub(start).normalize();
-    mesh.quaternion.setFromUnitVectors(up, dir);
     segRegister(mesh);
     g.add(mesh);
   };
@@ -2430,10 +2496,10 @@ export function buildFlipperMeshes(
     parts?.registerPaddle ?? register,
   );
 
-  // 4. Five articulated hydrofoil digit rays sweeping symmetrically outward & backward
+  // 4. Five tightly packed hydrofoil digit rays sweeping smoothly outward & backward
   const rays = 5;
-  const rayLengths = [0.46, 0.56, 0.54, 0.44, 0.32];
-  const sweepBack = [0.06, 0.2, 0.34, 0.48, 0.62]; // always negative X (posterior), never flipped!
+  const rayLengths = [0.46, 0.56, 0.54, 0.44, 0.33];
+  const sweepBack = [0.1, 0.17, 0.24, 0.31, 0.38]; // tightly packed paddle chord (no splayed sticks!)
   for (let i = 0; i < rays; i++) {
     const t = i / (rays - 1);
     const root = new THREE.Vector3().lerpVectors(wristFront, wristBack, t);
@@ -2442,20 +2508,20 @@ export function buildFlipperMeshes(
     const mid = root.clone().add(
       new THREE.Vector3(
         -rayLen * 0.46 * Math.sin(sweep),
-        -length * 0.025,
+        -length * 0.02,
         side * rayLen * 0.52 * Math.cos(sweep),
       ),
     );
     const tip = mid.clone().add(
       new THREE.Vector3(
-        -rayLen * 0.52 * Math.sin(sweep + 0.16),
-        -length * 0.03,
-        side * rayLen * 0.46 * Math.cos(sweep + 0.16),
+        -rayLen * 0.52 * Math.sin(sweep + 0.12),
+        -length * 0.025,
+        side * rayLen * 0.46 * Math.cos(sweep + 0.12),
       ),
     );
-    const baseR = width * (0.115 - Math.abs(t - 0.3) * 0.028);
-    placeSegment(root, mid, baseR, 1.25, parts?.paddleMat ?? mat, parts?.registerPaddle ?? register);
-    placeSegment(mid, tip, baseR * 0.72, 1.18, parts?.paddleMat ?? mat, parts?.registerPaddle ?? register);
+    const baseR = width * (0.165 - Math.abs(t - 0.3) * 0.036);
+    placeSegment(root, mid, baseR, 1.2, parts?.paddleMat ?? mat, parts?.registerPaddle ?? register, 0.45);
+    placeSegment(mid, tip, baseR * 0.72, 1.12, parts?.paddleMat ?? mat, parts?.registerPaddle ?? register, 0.4);
   }
   return g;
 }
@@ -2901,7 +2967,7 @@ export function buildRealisticRibGroup(
 }
 
 /**
- * Anatomically sculpted theropod ilium with elongated pre-/post-acetabular blades,
+ * Anatomically sculpted ilium with elongated pre-/post-acetabular blades,
  * pubic/ischial peduncles, supra-acetabular crest, and an open perforated acetabulum ring.
  * Local origin (0, 0, 0) is the center of the acetabulum (hip socket).
  */
@@ -2910,25 +2976,57 @@ export function buildRealisticIliumGroup(
   side: 1 | -1,
   material: THREE.Material,
   registerMesh: (mesh: THREE.Mesh) => void,
+  variant: 'theropod' | 'sauropod' | 'ornithischian' | 'aquatic' = 'theropod',
 ): THREE.Group {
   const group = new THREE.Group();
   const s = scale;
   const thick = s * 0.09;
   const shape = new THREE.Shape();
-  // Pre-acetabular blade (anterior hook curving down/forward at +X)
-  shape.moveTo(0.2 * s, -0.02 * s); // pubic peduncle base (anterior edge of acetabulum)
-  shape.lineTo(0.26 * s, -0.1 * s); // pubic peduncle tip
-  shape.quadraticCurveTo(0.24 * s, 0.06 * s, 0.38 * s, 0.14 * s); // pre-acetabular notch
-  shape.quadraticCurveTo(0.56 * s, 0.08 * s, 0.64 * s, 0.22 * s); // drooping anterior hook
-  shape.quadraticCurveTo(0.62 * s, 0.52 * s, 0.28 * s, 0.56 * s); // arched dorsal rim
-  // Dorsal crest gently sweeping back to long post-acetabular blade (-X)
-  shape.quadraticCurveTo(-0.18 * s, 0.58 * s, -0.58 * s, 0.44 * s);
-  shape.quadraticCurveTo(-0.82 * s, 0.34 * s, -0.84 * s, 0.12 * s); // tapered rear tip
-  shape.quadraticCurveTo(-0.62 * s, 0.06 * s, -0.26 * s, 0.04 * s); // brevis shelf undercut
-  shape.lineTo(-0.24 * s, -0.12 * s); // ischial peduncle tip
-  shape.lineTo(-0.15 * s, -0.03 * s); // posterior edge of acetabulum
-  shape.absarc(0, 0.02 * s, 0.175 * s, -0.22, Math.PI + 0.22, false); // open ventral acetabular arch
-  shape.closePath();
+  if (variant === 'sauropod') {
+    shape.moveTo(0.2 * s, -0.02 * s);
+    shape.lineTo(0.26 * s, -0.1 * s);
+    shape.quadraticCurveTo(0.45 * s, 0.02 * s, 0.62 * s, 0.24 * s);
+    shape.quadraticCurveTo(0.58 * s, 0.64 * s, 0.1 * s, 0.68 * s);
+    shape.quadraticCurveTo(-0.34 * s, 0.66 * s, -0.58 * s, 0.34 * s);
+    shape.quadraticCurveTo(-0.56 * s, 0.08 * s, -0.26 * s, 0.02 * s);
+    shape.lineTo(-0.24 * s, -0.1 * s);
+    shape.lineTo(-0.15 * s, -0.03 * s);
+    shape.absarc(0, 0.02 * s, 0.175 * s, -0.22, Math.PI + 0.22, false);
+    shape.closePath();
+  } else if (variant === 'ornithischian') {
+    shape.moveTo(0.2 * s, -0.02 * s);
+    shape.lineTo(0.25 * s, -0.09 * s);
+    shape.quadraticCurveTo(0.55 * s, 0.06 * s, 0.88 * s, 0.22 * s); // long anterior process
+    shape.quadraticCurveTo(0.86 * s, 0.4 * s, 0.34 * s, 0.46 * s);
+    shape.quadraticCurveTo(-0.18 * s, 0.48 * s, -0.78 * s, 0.34 * s);
+    shape.quadraticCurveTo(-0.88 * s, 0.18 * s, -0.64 * s, 0.06 * s);
+    shape.lineTo(-0.24 * s, -0.1 * s);
+    shape.lineTo(-0.15 * s, -0.03 * s);
+    shape.absarc(0, 0.02 * s, 0.17 * s, -0.22, Math.PI + 0.22, false);
+    shape.closePath();
+  } else if (variant === 'aquatic') {
+    shape.moveTo(0.16 * s, -0.02 * s);
+    shape.lineTo(0.22 * s, 0.24 * s);
+    shape.quadraticCurveTo(0.06 * s, 0.46 * s, -0.24 * s, 0.34 * s);
+    shape.lineTo(-0.28 * s, 0.04 * s);
+    shape.lineTo(-0.14 * s, -0.03 * s);
+    shape.absarc(0, 0.02 * s, 0.14 * s, -0.22, Math.PI + 0.22, false);
+    shape.closePath();
+  } else {
+    // Classic theropod ilium
+    shape.moveTo(0.2 * s, -0.02 * s);
+    shape.lineTo(0.26 * s, -0.1 * s);
+    shape.quadraticCurveTo(0.24 * s, 0.06 * s, 0.38 * s, 0.14 * s);
+    shape.quadraticCurveTo(0.56 * s, 0.08 * s, 0.64 * s, 0.22 * s);
+    shape.quadraticCurveTo(0.62 * s, 0.52 * s, 0.28 * s, 0.56 * s);
+    shape.quadraticCurveTo(-0.18 * s, 0.58 * s, -0.58 * s, 0.44 * s);
+    shape.quadraticCurveTo(-0.82 * s, 0.34 * s, -0.84 * s, 0.12 * s);
+    shape.quadraticCurveTo(-0.62 * s, 0.06 * s, -0.26 * s, 0.04 * s);
+    shape.lineTo(-0.24 * s, -0.12 * s);
+    shape.lineTo(-0.15 * s, -0.03 * s);
+    shape.absarc(0, 0.02 * s, 0.175 * s, -0.22, Math.PI + 0.22, false);
+    shape.closePath();
+  }
 
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: thick,
@@ -2966,7 +3064,7 @@ export function buildRealisticIliumGroup(
 }
 
 /**
- * Sculpted theropod pubis (gently curved shaft + crescent extruded pubic boot — NO BoxGeometry!).
+ * Sculpted pubis (curved shaft + optional crescent extruded pubic boot for theropods — NO BoxGeometry!).
  */
 export function buildRealisticPubisGroup(
   start: THREE.Vector3,
@@ -2974,6 +3072,7 @@ export function buildRealisticPubisGroup(
   scale: number,
   material: THREE.Material,
   registerMesh: (mesh: THREE.Mesh) => void,
+  withBoot = true,
 ): THREE.Group {
   const group = new THREE.Group();
   const mid = start.clone().lerp(end, 0.5).add(new THREE.Vector3(-scale * 0.06, 0, 0));
@@ -2983,7 +3082,7 @@ export function buildRealisticPubisGroup(
       { pos: start.clone().lerp(mid, 0.5), rx: scale * 0.095, ry: scale * 0.065 },
       { pos: mid, rx: scale * 0.072, ry: scale * 0.056 },
       { pos: mid.clone().lerp(end, 0.6), rx: scale * 0.078, ry: scale * 0.058 },
-      { pos: end.clone(), rx: scale * 0.115, ry: scale * 0.068 },
+      { pos: end.clone(), rx: scale * (withBoot ? 0.115 : 0.145), ry: scale * (withBoot ? 0.068 : 0.095) },
     ],
     6,
     true,
@@ -2993,31 +3092,83 @@ export function buildRealisticPubisGroup(
   registerMesh(shaftMesh);
   group.add(shaftMesh);
 
-  // Sculpted crescent pubic boot (classic prominent Allosaurus anterior + posterior expansion)
-  const bootShape = new THREE.Shape();
-  bootShape.moveTo(-0.34 * scale, 0.04 * scale);
-  bootShape.quadraticCurveTo(-0.14 * scale, 0.13 * scale, 0.08 * scale, 0.1 * scale);
-  bootShape.quadraticCurveTo(0.24 * scale, 0.07 * scale, 0.28 * scale, -0.02 * scale);
-  bootShape.quadraticCurveTo(0.18 * scale, -0.14 * scale, -0.04 * scale, -0.13 * scale);
-  bootShape.quadraticCurveTo(-0.26 * scale, -0.1 * scale, -0.34 * scale, 0.04 * scale);
-  bootShape.closePath();
+  if (withBoot) {
+    const bootShape = new THREE.Shape();
+    bootShape.moveTo(-0.34 * scale, 0.04 * scale);
+    bootShape.quadraticCurveTo(-0.14 * scale, 0.13 * scale, 0.08 * scale, 0.1 * scale);
+    bootShape.quadraticCurveTo(0.24 * scale, 0.07 * scale, 0.28 * scale, -0.02 * scale);
+    bootShape.quadraticCurveTo(0.18 * scale, -0.14 * scale, -0.04 * scale, -0.13 * scale);
+    bootShape.quadraticCurveTo(-0.26 * scale, -0.1 * scale, -0.34 * scale, 0.04 * scale);
+    bootShape.closePath();
 
-  const bootThick = scale * 0.12;
-  const bootGeo = new THREE.ExtrudeGeometry(bootShape, {
-    depth: bootThick,
-    bevelEnabled: true,
-    bevelThickness: bootThick * 0.22,
-    bevelSize: bootThick * 0.16,
-    bevelSegments: 1,
-    curveSegments: 6,
-  });
-  bootGeo.translate(0, 0, -bootThick * 0.5);
-  const bootMesh = new THREE.Mesh(bootGeo, material);
-  bootMesh.position.copy(end).add(new THREE.Vector3(0.02 * scale, -0.04 * scale, 0));
-  bootMesh.rotation.z = 0.22;
-  registerMesh(bootMesh);
-  group.add(bootMesh);
+    const bootThick = scale * 0.12;
+    const bootGeo = new THREE.ExtrudeGeometry(bootShape, {
+      depth: bootThick,
+      bevelEnabled: true,
+      bevelThickness: bootThick * 0.22,
+      bevelSize: bootThick * 0.16,
+      bevelSegments: 1,
+      curveSegments: 6,
+    });
+    bootGeo.translate(0, 0, -bootThick * 0.5);
+    const bootMesh = new THREE.Mesh(bootGeo, material);
+    bootMesh.position.copy(end).add(new THREE.Vector3(0.02 * scale, -0.04 * scale, 0));
+    bootMesh.rotation.z = 0.22;
+    registerMesh(bootMesh);
+    group.add(bootMesh);
+  }
 
+  return group;
+}
+
+/**
+ * Ornithischian bird-hipped pubis: forward prepubic blade + backward slender postpubis
+ * running parallel beneath the ischium.
+ */
+export function buildOrnithischianPubisGroup(
+  hipPos: THREE.Vector3,
+  ischEnd: THREE.Vector3,
+  scale: number,
+  material: THREE.Material,
+  registerMesh: (mesh: THREE.Mesh) => void,
+): THREE.Group {
+  const group = new THREE.Group();
+  const s = scale;
+  // Forward prepubic blade
+  const preMesh = new THREE.Mesh(
+    createLoftedGeometry(
+      [
+        { pos: hipPos.clone(), rx: s * 0.1, ry: s * 0.055 },
+        { pos: hipPos.clone().add(new THREE.Vector3(s * 0.34, -s * 0.14, 0)), rx: s * 0.095, ry: s * 0.04 },
+        { pos: hipPos.clone().add(new THREE.Vector3(s * 0.62, -s * 0.24, 0)), rx: s * 0.13, ry: s * 0.032 },
+      ],
+      5,
+      true,
+      new THREE.Vector3(0, 1, 0),
+    ),
+    material,
+  );
+  registerMesh(preMesh);
+  group.add(preMesh);
+
+  // Backward slender postpubic rod sweeping parallel beneath the ischium
+  const postEnd = ischEnd.clone().add(new THREE.Vector3(0.06 * s, -0.1 * s, 0));
+  const postMid = hipPos.clone().lerp(postEnd, 0.5).add(new THREE.Vector3(0, -0.08 * s, 0));
+  const postMesh = new THREE.Mesh(
+    createLoftedGeometry(
+      [
+        { pos: hipPos.clone().add(new THREE.Vector3(0, -0.06 * s, 0)), rx: s * 0.06, ry: s * 0.04 },
+        { pos: postMid, rx: s * 0.036, ry: s * 0.028 },
+        { pos: postEnd, rx: s * 0.028, ry: s * 0.024 },
+      ],
+      4,
+      true,
+      new THREE.Vector3(0, 1, 0),
+    ),
+    material,
+  );
+  registerMesh(postMesh);
+  group.add(postMesh);
   return group;
 }
 
@@ -3070,35 +3221,45 @@ export function buildRealisticIschiumGroup(
 /**
  * Curved, ribcage-hugging scapulocoracoid (eliminates flat plank scapula + SphereGeometry coracoid).
  * Local origin (0, 0, 0) sits near the scapulocoracoid glenoid socket.
+ * `bladePitch` (radians above horizontal) keeps the distal blade hugging the ribcage
+ * strictly at or below the dorsal spines across tall-shouldered sauropods and theropods alike.
  */
 export function buildRealisticScapulocoracoid(
   length: number,
   side: 1 | -1,
   material: THREE.Material,
   registerMesh: (mesh: THREE.Mesh) => void,
+  bladePitch = 0.78,
+  bladeWidthScale = 1.0,
 ): THREE.Group {
   const group = new THREE.Group();
   const L = length;
+  const wS = bladeWidthScale;
+  const bladeGroup = new THREE.Group();
+  // Rotate blade backward toward -X so the tip stays below the dorsal spine ridge
+  // while the glenoid/coracoid stays anchored cleanly at (0, 0, 0)!
+  const defaultPitch = 0.82; // natural ~47 deg rise of raw blade points
+  bladeGroup.rotation.z = defaultPitch - bladePitch;
 
   // Curved scapular blade sweeping up-and-back AND arching laterally over the ribcage
   const scapSections: LoftSection[] = [
-    { pos: new THREE.Vector3(0.01 * L, 0.0, 0.0), rx: 0.145 * L, ry: 0.042 * L }, // broad glenoid/acromial base
-    { pos: new THREE.Vector3(-0.14 * L, 0.16 * L, side * 0.042 * L), rx: 0.088 * L, ry: 0.032 * L }, // narrow neck
-    { pos: new THREE.Vector3(-0.34 * L, 0.38 * L, side * 0.07 * L), rx: 0.095 * L, ry: 0.028 * L }, // bowing over rib belly
-    { pos: new THREE.Vector3(-0.56 * L, 0.62 * L, side * 0.062 * L), rx: 0.125 * L, ry: 0.025 * L }, // widening paddle
-    { pos: new THREE.Vector3(-0.74 * L, 0.8 * L, side * 0.028 * L), rx: 0.142 * L, ry: 0.022 * L }, // curving back inward
-    { pos: new THREE.Vector3(-0.8 * L, 0.86 * L, side * 0.01 * L), rx: 0.095 * L, ry: 0.016 * L }, // rounded tip
+    { pos: new THREE.Vector3(0.01 * L, 0.0, 0.0), rx: 0.135 * L * wS, ry: 0.038 * L }, // broad glenoid/acromial base
+    { pos: new THREE.Vector3(-0.14 * L, 0.16 * L, side * 0.038 * L), rx: 0.08 * L * wS, ry: 0.03 * L }, // narrow neck
+    { pos: new THREE.Vector3(-0.34 * L, 0.38 * L, side * 0.062 * L), rx: 0.086 * L * wS, ry: 0.026 * L }, // bowing over rib belly
+    { pos: new THREE.Vector3(-0.56 * L, 0.62 * L, side * 0.056 * L), rx: 0.112 * L * wS, ry: 0.023 * L }, // widening strap
+    { pos: new THREE.Vector3(-0.74 * L, 0.8 * L, side * 0.026 * L), rx: 0.125 * L * wS, ry: 0.02 * L }, // curving back inward
+    { pos: new THREE.Vector3(-0.8 * L, 0.86 * L, side * 0.01 * L), rx: 0.082 * L * wS, ry: 0.015 * L }, // rounded tip
   ];
   const scapGeo = createLoftedGeometry(scapSections, 6, true, new THREE.Vector3(1, 0.4, 0));
   const scapMesh = new THREE.Mesh(scapGeo, material);
   registerMesh(scapMesh);
-  group.add(scapMesh);
+  bladeGroup.add(scapMesh);
 
   // Subtle acromial process flaring forward near base
   const acromGeo = createLoftedGeometry(
     [
-      { pos: new THREE.Vector3(0.0, 0.05 * L, side * 0.01 * L), rx: 0.068 * L, ry: 0.032 * L },
-      { pos: new THREE.Vector3(0.11 * L, 0.1 * L, side * 0.018 * L), rx: 0.052 * L, ry: 0.022 * L },
+      { pos: new THREE.Vector3(0.0, 0.05 * L, side * 0.01 * L), rx: 0.06 * L * wS, ry: 0.03 * L },
+      { pos: new THREE.Vector3(0.1 * L, 0.095 * L, side * 0.016 * L), rx: 0.044 * L * wS, ry: 0.02 * L },
     ],
     4,
     true,
@@ -3106,18 +3267,19 @@ export function buildRealisticScapulocoracoid(
   );
   const acromMesh = new THREE.Mesh(acromGeo, material);
   registerMesh(acromMesh);
-  group.add(acromMesh);
+  bladeGroup.add(acromMesh);
+  group.add(bladeGroup);
 
   // Curved crescent coracoid plate (zero SphereGeometry disc!), overlapping smoothly into scapula neck
   const corShape = new THREE.Shape();
-  corShape.moveTo(-0.095 * L, 0.075 * L);
-  corShape.lineTo(0.11 * L, 0.12 * L);
-  corShape.quadraticCurveTo(0.225 * L, 0.02 * L, 0.19 * L, -0.13 * L);
-  corShape.quadraticCurveTo(0.115 * L, -0.225 * L, 0.015 * L, -0.205 * L); // biceps tubercle / posteroventral tip
-  corShape.quadraticCurveTo(-0.025 * L, -0.105 * L, -0.09 * L, -0.045 * L); // sculpted glenoid notch
+  corShape.moveTo(-0.08 * L, 0.06 * L);
+  corShape.lineTo(0.095 * L, 0.1 * L);
+  corShape.quadraticCurveTo(0.195 * L, 0.015 * L, 0.165 * L, -0.115 * L);
+  corShape.quadraticCurveTo(0.1 * L, -0.195 * L, 0.015 * L, -0.18 * L);
+  corShape.quadraticCurveTo(-0.025 * L, -0.095 * L, -0.075 * L, -0.04 * L);
   corShape.closePath();
 
-  const corThick = 0.056 * L;
+  const corThick = 0.052 * L;
   const corGeo = new THREE.ExtrudeGeometry(corShape, {
     depth: corThick,
     bevelEnabled: true,
@@ -3131,9 +3293,9 @@ export function buildRealisticScapulocoracoid(
   const posAttr = corGeo.attributes.position;
   for (let i = 0; i < posAttr.count; i++) {
     const x = posAttr.getX(i);
-    if (x > 0.05 * L) {
-      const t = (x - 0.05 * L) / (0.18 * L);
-      posAttr.setZ(i, posAttr.getZ(i) - side * t * t * 0.042 * L);
+    if (x > 0.04 * L) {
+      const t = (x - 0.04 * L) / (0.16 * L);
+      posAttr.setZ(i, posAttr.getZ(i) - side * t * t * 0.036 * L);
     }
   }
   corGeo.computeVertexNormals();
@@ -3156,13 +3318,19 @@ export function createRealisticFemurGeometry(
   knee: THREE.Vector3,
   radius: number,
   side: 1 | -1,
+  isColumnar = false,
 ): THREE.BufferGeometry {
-  const shaftTop = new THREE.Vector3(hipSocket.x, hipSocket.y - radius * 0.35, side * (Math.abs(hipSocket.z) + radius * 1.15));
+  const shaftTop = new THREE.Vector3(
+    hipSocket.x,
+    hipSocket.y - radius * 0.35,
+    side * (Math.abs(hipSocket.z) + radius * (isColumnar ? 0.85 : 1.15)),
+  );
   const dir = knee.clone().sub(shaftTop);
   const len = dir.length();
   const unit = dir.clone().normalize();
   const p = (t: number) => shaftTop.clone().addScaledVector(unit, len * t);
   const fwd = new THREE.Vector3(1, 0, 0);
+  const bow = isColumnar ? 0.14 : 0.32;
 
   const sections: LoftSection[] = [
     // In-turned femoral head plugging straight into the open acetabulum
@@ -3170,20 +3338,20 @@ export function createRealisticFemurGeometry(
     // Constricted femoral neck swinging laterally out to the greater trochanter
     { pos: hipSocket.clone().lerp(shaftTop, 0.55).add(new THREE.Vector3(0, radius * 0.12, 0)), rx: radius * 0.72, ry: radius * 0.68 },
     // Greater & lesser trochanter shelf
-    { pos: p(0.04), rx: radius * 1.38, ry: radius * 1.05, offsetN: radius * 0.2 },
+    { pos: p(0.04), rx: radius * 1.38, ry: radius * 1.08, offsetN: radius * (isColumnar ? 0.08 : 0.2) },
     // Upper shaft tapering
-    { pos: p(0.18), rx: radius * 1.08, ry: radius * 0.96 },
+    { pos: p(0.18), rx: radius * 1.08, ry: radius * 0.98 },
     // Fourth trochanter posterior muscle flange
-    { pos: p(0.36), rx: radius * 1.24, ry: radius * 0.92, offsetN: -radius * 0.28 },
+    { pos: p(0.36), rx: radius * (isColumnar ? 1.12 : 1.24), ry: radius * 0.96, offsetN: -radius * (isColumnar ? 0.14 : 0.28) },
     // Mid-shaft with subtle anterior sigmoid bow
-    { pos: p(0.55).add(new THREE.Vector3(radius * 0.32, 0, 0)), rx: radius * 0.92, ry: radius * 0.88 },
+    { pos: p(0.55).add(new THREE.Vector3(radius * bow, 0, 0)), rx: radius * (isColumnar ? 1.0 : 0.92), ry: radius * (isColumnar ? 0.95 : 0.88) },
     // Distal flare
-    { pos: p(0.8), rx: radius * 1.18, ry: radius * 1.15, offsetN: -radius * 0.12 },
+    { pos: p(0.8), rx: radius * 1.18, ry: radius * 1.18, offsetN: -radius * 0.1 },
     // Paired distal condyles (tibial/fibular condyles separated by intercondylar groove)
-    { pos: p(0.95).add(new THREE.Vector3(-radius * 0.15, 0, 0)), rx: radius * 1.32, ry: radius * 1.52, condyleIndent: 0.28 },
-    { pos: knee.clone(), rx: radius * 0.95, ry: radius * 1.18, condyleIndent: 0.26 },
+    { pos: p(0.95).add(new THREE.Vector3(-radius * 0.12, 0, 0)), rx: radius * 1.32, ry: radius * 1.52, condyleIndent: 0.26 },
+    { pos: knee.clone(), rx: radius * 0.95, ry: radius * 1.18, condyleIndent: 0.24 },
   ];
-  return createLoftedGeometry(sections, 8, true, fwd);
+  return createLoftedGeometry(sections, 7, true, fwd);
 }
 
 /**
@@ -3193,23 +3361,25 @@ export function createRealisticTibiaGeometry(
   knee: THREE.Vector3,
   ankle: THREE.Vector3,
   radius: number,
+  isColumnar = false,
 ): THREE.BufferGeometry {
   const dir = ankle.clone().sub(knee);
   const len = dir.length();
   const unit = dir.clone().normalize();
   const p = (t: number) => knee.clone().addScaledVector(unit, len * t);
+  const crest = isColumnar ? 0.22 : 0.56;
   const sections: LoftSection[] = [
-    { pos: knee.clone(), rx: radius * 1.48, ry: radius * 1.28, offsetN: radius * 0.28 },
+    { pos: knee.clone(), rx: radius * 1.48, ry: radius * 1.28, offsetN: radius * 0.22 },
     // Prominent anterior cnemial crest
-    { pos: p(0.1), rx: radius * 1.72, ry: radius * 1.15, offsetN: radius * 0.56 },
-    { pos: p(0.24), rx: radius * 1.08, ry: radius * 0.98, offsetN: radius * 0.14 },
-    { pos: p(0.52), rx: radius * 0.86, ry: radius * 0.92 },
-    { pos: p(0.8), rx: radius * 1.05, ry: radius * 1.24 },
+    { pos: p(0.1), rx: radius * (isColumnar ? 1.38 : 1.72), ry: radius * 1.15, offsetN: radius * crest },
+    { pos: p(0.24), rx: radius * 1.08, ry: radius * 0.98, offsetN: radius * 0.12 },
+    { pos: p(0.52), rx: radius * (isColumnar ? 0.96 : 0.86), ry: radius * 0.92 },
+    { pos: p(0.8), rx: radius * 1.08, ry: radius * 1.24 },
     // Distal astragalar flare (wide side-to-side, narrower fore-aft)
-    { pos: p(0.94), rx: radius * 0.98, ry: radius * 1.52, condyleIndent: 0.18 },
-    { pos: ankle.clone(), rx: radius * 0.82, ry: radius * 1.32, condyleIndent: 0.18 },
+    { pos: p(0.94), rx: radius * 1.02, ry: radius * 1.48, condyleIndent: 0.18 },
+    { pos: ankle.clone(), rx: radius * 0.85, ry: radius * 1.28, condyleIndent: 0.18 },
   ];
-  return createLoftedGeometry(sections, 7, true, new THREE.Vector3(1, 0, 0));
+  return createLoftedGeometry(sections, 6, true, new THREE.Vector3(1, 0, 0));
 }
 
 /**
@@ -3307,4 +3477,92 @@ export function createClawUngualGeometry(
     { pos: base.clone().addScaledVector(f, length * 0.96).addScaledVector(d, length * curveDrop), rx: height * 0.055, ry: thickness * 0.045 },
   ];
   return createLoftedGeometry(sections, 5, true, d);
+}
+
+/**
+ * Arched columnar quadruped foot/hand (replaces CylinderGeometry hockey-puck!):
+ * low carpal/tarsal bridge + semi-circular colonnade of 4 stout metatarsals/metacarpals
+ * + short stubby phalanges/hoof unguals planted cleanly on y = 0.
+ */
+export function buildQuadrupedFootGroup(
+  jointPos: THREE.Vector3,
+  jointRadius: number,
+  footLength: number,
+  toeSpread: number,
+  toeCount: number,
+  withExtendedToes: boolean,
+  material: THREE.Material,
+  registerMesh: (mesh: THREE.Mesh) => void,
+): THREE.Group {
+  const group = new THREE.Group();
+  const padH = Math.max(0.08, jointPos.y);
+  const colR = Math.max(0.024, jointRadius * 0.34);
+
+  // Low sculpted carpal/tarsal bridge under distal tibia/radius
+  const capGeo = createLoftedGeometry(
+    [
+      { pos: new THREE.Vector3(jointPos.x - colR * 0.2, padH * 0.94, jointPos.z - toeSpread * 0.38), rx: jointRadius * 0.65, ry: padH * 0.18 },
+      { pos: new THREE.Vector3(jointPos.x + colR * 0.25, padH * 1.0, jointPos.z), rx: jointRadius * 0.85, ry: padH * 0.22 },
+      { pos: new THREE.Vector3(jointPos.x - colR * 0.2, padH * 0.94, jointPos.z + toeSpread * 0.38), rx: jointRadius * 0.65, ry: padH * 0.18 },
+    ],
+    5,
+    true,
+    new THREE.Vector3(1, 0, 0),
+  );
+  const capMesh = new THREE.Mesh(capGeo, material);
+  registerMesh(capMesh);
+  group.add(capMesh);
+
+  // Semi-circular horseshoe arch of stout columnar metacarpals / metatarsals planted on y = 0
+  for (let i = 0; i < toeCount; i++) {
+    const t = toeCount === 1 ? 0 : (i / (toeCount - 1)) * 2 - 1; // -1..+1
+    const angle = t * (withExtendedToes ? 0.95 : 1.15);
+    const topPos = new THREE.Vector3(
+      jointPos.x + Math.cos(angle) * jointRadius * 0.72,
+      padH * 0.9,
+      jointPos.z + Math.sin(angle) * toeSpread * 0.38,
+    );
+    const botPos = new THREE.Vector3(
+      jointPos.x + Math.cos(angle) * (footLength * 0.34 + jointRadius * 0.45),
+      colR * 0.95,
+      jointPos.z + Math.sin(angle) * toeSpread * 0.52,
+    );
+    const midPos = topPos.clone().lerp(botPos, 0.5);
+    const boneGeo = createLoftedGeometry(
+      [
+        { pos: topPos, rx: colR * 1.08, ry: colR * 0.98 },
+        { pos: midPos, rx: colR * 0.82, ry: colR * 0.78 },
+        { pos: botPos, rx: colR * 1.18, ry: colR * 1.04 },
+      ],
+      5,
+      true,
+      new THREE.Vector3(1, 0, 0),
+    );
+    const boneMesh = new THREE.Mesh(boneGeo, material);
+    registerMesh(boneMesh);
+    group.add(boneMesh);
+
+    // Short splayed stubby phalanx + rounded hoof ungual hugging y = 0
+    const fwd = new THREE.Vector3(Math.cos(angle * 0.7), 0, Math.sin(angle * 0.7)).normalize();
+    const toeLen = footLength * (withExtendedToes ? 0.32 : 0.16);
+    const toeTip = new THREE.Vector3(
+      botPos.x + fwd.x * toeLen,
+      Math.max(colR * 0.65, 0.015),
+      botPos.z + fwd.z * toeLen,
+    );
+    const toeGeo = createLoftedGeometry(
+      [
+        { pos: botPos, rx: colR * 0.92, ry: colR * 0.75 },
+        { pos: botPos.clone().lerp(toeTip, 0.55), rx: colR * 0.74, ry: colR * 0.58 },
+        { pos: toeTip, rx: colR * 0.88, ry: colR * 0.46 },
+      ],
+      5,
+      true,
+      new THREE.Vector3(0, 1, 0),
+    );
+    const toeMesh = new THREE.Mesh(toeGeo, material);
+    registerMesh(toeMesh);
+    group.add(toeMesh);
+  }
+  return group;
 }
