@@ -2493,3 +2493,818 @@ export function createHumanScaleFigure(material: THREE.Material): THREE.Group {
   }
   return human;
 }
+
+/* ============================================================================
+ * PASS 1 TRIAL — Low-Poly Mobile-Friendly Anatomical Bone Builders (v2)
+ * Used first on Allosaurus ("Big Al", MOR 693) for side-by-side comparison.
+ * Target: lean cross-sections (4-8 segs), zero boxes/spheres/pucks.
+ * ============================================================================ */
+
+export interface LoftSection {
+  pos: THREE.Vector3;
+  /** Half-width along frame normal N */
+  rx: number;
+  /** Half-width along frame binormal B */
+  ry: number;
+  /** Optional axial twist in radians around tangent T */
+  twist?: number;
+  /** Optional medial/lateral double-condyle groove pinch (0..0.4) */
+  condyleIndent?: number;
+  /** Optional offset along N/B for asymmetric crests & heads */
+  offsetN?: number;
+  offsetB?: number;
+}
+
+/**
+ * Parallel-transport (Bishop frame) lofted tube supporting elliptical radii,
+ * axial twist, asymmetric offsets, and double-condyle groove pinching.
+ */
+export function createLoftedGeometry(
+  sections: LoftSection[],
+  radialSegments = 6,
+  capEnds = true,
+  normalHint?: THREE.Vector3,
+): THREE.BufferGeometry {
+  const ringCount = sections.length;
+  const cols = radialSegments;
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  const tangents: THREE.Vector3[] = [];
+  for (let i = 0; i < ringCount; i++) {
+    const prev = sections[Math.max(0, i - 1)].pos;
+    const next = sections[Math.min(ringCount - 1, i + 1)].pos;
+    const t = next.clone().sub(prev);
+    if (t.lengthSq() < 1e-8) t.set(0, 1, 0);
+    tangents.push(t.normalize());
+  }
+
+  // Initial orthonormal frame (T, N, B) with T x N = B
+  const t0 = tangents[0];
+  let n = normalHint ? normalHint.clone().normalize() : new THREE.Vector3(0, 1, 0);
+  if (Math.abs(n.dot(t0)) > 0.92) {
+    n = Math.abs(t0.x) < 0.85 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1);
+  }
+  n.addScaledVector(t0, -n.dot(t0)).normalize();
+  let b = new THREE.Vector3().crossVectors(t0, n).normalize();
+
+  for (let i = 0; i < ringCount; i++) {
+    const sec = sections[i];
+    const t = tangents[i];
+    if (i > 0) {
+      const q = new THREE.Quaternion().setFromUnitVectors(tangents[i - 1], t);
+      n.applyQuaternion(q);
+      // Re-orthonormalize to prevent drift
+      n.addScaledVector(t, -n.dot(t)).normalize();
+      b.crossVectors(t, n).normalize();
+    }
+
+    const twist = sec.twist ?? 0;
+    const ct = Math.cos(twist);
+    const st = Math.sin(twist);
+    const nTwisted = n.clone().multiplyScalar(ct).addScaledVector(b, st);
+    const bTwisted = b.clone().multiplyScalar(ct).addScaledVector(n, -st);
+
+    const cx = sec.pos.x + (sec.offsetN ?? 0) * nTwisted.x + (sec.offsetB ?? 0) * bTwisted.x;
+    const cy = sec.pos.y + (sec.offsetN ?? 0) * nTwisted.y + (sec.offsetB ?? 0) * bTwisted.y;
+    const cz = sec.pos.z + (sec.offsetN ?? 0) * nTwisted.z + (sec.offsetB ?? 0) * bTwisted.z;
+    const indent = sec.condyleIndent ?? 0;
+    const vCoord = i / Math.max(1, ringCount - 1);
+
+    for (let j = 0; j < cols; j++) {
+      const a = (j / cols) * Math.PI * 2;
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      // Pinch along N axis (cos(2a) > 0) so lobes bulge along +-B
+      const groove = indent > 0 ? 1 - indent * Math.max(0, Math.cos(2 * a)) : 1;
+      const u = ca * sec.rx * groove;
+      const v = sa * sec.ry;
+      positions.push(
+        cx + nTwisted.x * u + bTwisted.x * v,
+        cy + nTwisted.y * u + bTwisted.y * v,
+        cz + nTwisted.z * u + bTwisted.z * v,
+      );
+      uvs.push(j / cols, vCoord);
+    }
+  }
+
+  for (let i = 1; i < ringCount; i++) {
+    const r0 = (i - 1) * cols;
+    const r1 = i * cols;
+    for (let j = 0; j < cols; j++) {
+      const jn = (j + 1) % cols;
+      const a = r0 + j;
+      const bIdx = r1 + j;
+      const c = r1 + jn;
+      const d = r0 + jn;
+      // Outward winding for T x N = B
+      indices.push(a, d, bIdx);
+      indices.push(d, c, bIdx);
+    }
+  }
+
+  if (capEnds && ringCount >= 2) {
+    const startSec = sections[0];
+    const startCenterIdx = positions.length / 3;
+    positions.push(startSec.pos.x, startSec.pos.y, startSec.pos.z);
+    uvs.push(0.5, 0);
+    for (let j = 0; j < cols; j++) {
+      const jn = (j + 1) % cols;
+      indices.push(startCenterIdx, jn, j);
+    }
+
+    const endSec = sections[ringCount - 1];
+    const endCenterIdx = positions.length / 3;
+    const endBase = (ringCount - 1) * cols;
+    positions.push(endSec.pos.x, endSec.pos.y, endSec.pos.z);
+    uvs.push(0.5, 1);
+    for (let j = 0; j < cols; j++) {
+      const jn = (j + 1) % cols;
+      indices.push(endCenterIdx, endBase + j, endBase + jn);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Low-poly anatomical vertebra (v2) aligned with +X anterior, +Y dorsal, +Z right:
+ * - Amphicoelous oval hourglass centrum with subtle ventral keel
+ * - Paired angled neural arch pedicles framing an open neural canal
+ * - Swept, laterally flattened neural spine blade with subtle dorsal cap
+ * - Paired swept tapered transverse processes (no BoxGeometry!)
+ * - Interlocking pre-/postzygopophyses (skipped on tiny distal caudals)
+ * - Y-shaped bifurcated haemal arch chevron on tail vertebrae
+ */
+export function buildRealisticVertebraMeshes(
+  centrumLength: number,
+  centrumRadius: number,
+  spineHeight: number,
+  spineWidth: number,
+  chevronHeight: number,
+  transverseSpan: number,
+  material: THREE.Material,
+  registerMesh: (mesh: THREE.Mesh) => void,
+  region: 'cervical' | 'dorsal' | 'sacral' | 'caudal',
+): THREE.Group {
+  const group = new THREE.Group();
+  const halfLen = centrumLength * 0.5;
+  const isTiny = centrumRadius < 0.042;
+  const radial = isTiny ? 5 : 7;
+
+  // 1. Amphicoelous oval hourglass centrum along X axis
+  const ovalY = region === 'cervical' ? 0.92 : 1.06;
+  const ovalZ = region === 'cervical' ? 0.98 : 0.92;
+  const centrumGeo = createLoftedGeometry(
+    [
+      { pos: new THREE.Vector3(-halfLen, 0, 0), rx: centrumRadius * 1.06 * ovalY, ry: centrumRadius * 1.04 * ovalZ },
+      { pos: new THREE.Vector3(-halfLen * 0.55, 0, 0), rx: centrumRadius * 0.84 * ovalY, ry: centrumRadius * 0.78 * ovalZ },
+      { pos: new THREE.Vector3(0, -centrumRadius * 0.04, 0), rx: centrumRadius * 0.74 * ovalY, ry: centrumRadius * 0.7 * ovalZ },
+      { pos: new THREE.Vector3(halfLen * 0.55, 0, 0), rx: centrumRadius * 0.84 * ovalY, ry: centrumRadius * 0.78 * ovalZ },
+      { pos: new THREE.Vector3(halfLen, 0, 0), rx: centrumRadius * 1.06 * ovalY, ry: centrumRadius * 1.04 * ovalZ },
+    ],
+    radial,
+    true,
+    new THREE.Vector3(0, 1, 0),
+  );
+  const centrumMesh = new THREE.Mesh(centrumGeo, material);
+  registerMesh(centrumMesh);
+  group.add(centrumMesh);
+
+  // Subtle ventral keel ridge on neck/dorsals for authentic theropod look
+  if (!isTiny && (region === 'cervical' || region === 'dorsal')) {
+    const keelGeo = createLoftedGeometry(
+      [
+        { pos: new THREE.Vector3(-halfLen * 0.82, -centrumRadius * 0.72, 0), rx: centrumRadius * 0.12, ry: centrumRadius * 0.16 },
+        { pos: new THREE.Vector3(0, -centrumRadius * 0.82, 0), rx: centrumRadius * 0.1, ry: centrumRadius * 0.22 },
+        { pos: new THREE.Vector3(halfLen * 0.82, -centrumRadius * 0.72, 0), rx: centrumRadius * 0.12, ry: centrumRadius * 0.16 },
+      ],
+      4,
+      true,
+      new THREE.Vector3(0, 0, 1),
+    );
+    const keelMesh = new THREE.Mesh(keelGeo, material);
+    registerMesh(keelMesh);
+    group.add(keelMesh);
+  }
+
+  // 2. Paired neural arch pedicles framing a real open neural canal
+  const canalHalfW = centrumRadius * 0.44;
+  const archTopY = centrumRadius * (ovalY + 0.34);
+  for (const side of [1, -1] as const) {
+    const pedGeo = createLoftedGeometry(
+      [
+        { pos: new THREE.Vector3(0, centrumRadius * 0.68 * ovalY, side * canalHalfW * 1.18), rx: centrumLength * 0.3, ry: centrumRadius * 0.2 },
+        { pos: new THREE.Vector3(-centrumLength * 0.02, archTopY * 0.84, side * canalHalfW * 0.96), rx: centrumLength * 0.28, ry: centrumRadius * 0.18 },
+        { pos: new THREE.Vector3(-centrumLength * 0.04, archTopY, side * canalHalfW * 0.22), rx: centrumLength * 0.26, ry: centrumRadius * 0.2 },
+      ],
+      isTiny ? 4 : 5,
+      true,
+      new THREE.Vector3(1, 0, 0),
+    );
+    const pedMesh = new THREE.Mesh(pedGeo, material);
+    registerMesh(pedMesh);
+    group.add(pedMesh);
+  }
+
+  // 3. Swept, laterally flattened neural spine blade with slight dorsal flare
+  if (spineHeight > 0.01) {
+    const baseThick = Math.max(0.012, centrumRadius * 0.16);
+    const halfW = spineWidth * 0.44;
+    const sweep = region === 'cervical' ? -0.14 : region === 'caudal' ? -0.32 : -0.16;
+    const spineGeo = createLoftedGeometry(
+      [
+        { pos: new THREE.Vector3(-centrumLength * 0.04, archTopY - centrumRadius * 0.08, 0), rx: halfW * 1.02, ry: baseThick * 1.1 },
+        { pos: new THREE.Vector3(-centrumLength * 0.04 + spineHeight * sweep * 0.5, archTopY + spineHeight * 0.48, 0), rx: halfW * 0.86, ry: baseThick * 0.82 },
+        { pos: new THREE.Vector3(-centrumLength * 0.04 + spineHeight * sweep * 0.92, archTopY + spineHeight * 0.9, 0), rx: halfW * (region === 'dorsal' || region === 'sacral' ? 1.02 : 0.72), ry: baseThick * (region === 'dorsal' ? 1.12 : 0.78) },
+        { pos: new THREE.Vector3(-centrumLength * 0.04 + spineHeight * sweep, archTopY + spineHeight, 0), rx: halfW * 0.72, ry: baseThick * 0.65 },
+      ],
+      5,
+      true,
+      new THREE.Vector3(1, 0, 0),
+    );
+    const spineMesh = new THREE.Mesh(spineGeo, material);
+    registerMesh(spineMesh);
+    group.add(spineMesh);
+  }
+
+  // 4. Paired swept, tapered transverse processes (diapophyses — zero BoxGeometry!)
+  if (transverseSpan > 0.05 && !isTiny) {
+    const halfSpan = transverseSpan * 0.5;
+    const liftY = region === 'dorsal' ? centrumRadius * 0.34 : region === 'caudal' ? -centrumRadius * 0.05 : 0;
+    const sweepBack = region === 'caudal' ? -centrumLength * 0.34 : -centrumLength * 0.14;
+    for (const side of [1, -1] as const) {
+      const tpGeo = createLoftedGeometry(
+        [
+          { pos: new THREE.Vector3(-centrumLength * 0.02, archTopY * 0.8, side * canalHalfW * 0.8), rx: centrumLength * 0.24, ry: centrumRadius * 0.16 },
+          { pos: new THREE.Vector3(sweepBack * 0.5, archTopY * 0.82 + liftY * 0.55, side * halfSpan * 0.58), rx: centrumLength * 0.18, ry: centrumRadius * 0.11 },
+          { pos: new THREE.Vector3(sweepBack, archTopY * 0.8 + liftY, side * halfSpan), rx: centrumLength * 0.12, ry: centrumRadius * 0.075 },
+        ],
+        4,
+        true,
+        new THREE.Vector3(1, 0, 0),
+      );
+      const tpMesh = new THREE.Mesh(tpGeo, material);
+      registerMesh(tpMesh);
+      group.add(tpMesh);
+    }
+  }
+
+  // 5. Interlocking pre- and postzygopophyses
+  if (!isTiny) {
+    const zygY = archTopY * 0.9;
+    const zygReach = region === 'caudal' ? centrumLength * 0.72 : centrumLength * 0.62;
+    const zygR = Math.max(0.011, centrumRadius * 0.14);
+    for (const side of [1, -1] as const) {
+      // Anterior prezygopophysis projecting forward & slightly out/up
+      const preGeo = createLoftedGeometry(
+        [
+          { pos: new THREE.Vector3(halfLen * 0.42, zygY * 0.96, side * canalHalfW * 0.72), rx: zygR * 1.1, ry: zygR * 0.85 },
+          { pos: new THREE.Vector3(zygReach, zygY + zygR * 0.7, side * canalHalfW * 0.86), rx: zygR * 0.72, ry: zygR * 0.52 },
+        ],
+        4,
+        true,
+        new THREE.Vector3(0, 1, 0),
+      );
+      const preMesh = new THREE.Mesh(preGeo, material);
+      registerMesh(preMesh);
+      group.add(preMesh);
+
+      // Posterior postzygopophysis projecting backward & slightly inward
+      const postGeo = createLoftedGeometry(
+        [
+          { pos: new THREE.Vector3(-halfLen * 0.44, zygY, side * canalHalfW * 0.62), rx: zygR * 1.05, ry: zygR * 0.82 },
+          { pos: new THREE.Vector3(-zygReach * 0.95, zygY + zygR * 0.45, side * canalHalfW * 0.52), rx: zygR * 0.68, ry: zygR * 0.48 },
+        ],
+        4,
+        true,
+        new THREE.Vector3(0, 1, 0),
+      );
+      const postMesh = new THREE.Mesh(postGeo, material);
+      registerMesh(postMesh);
+      group.add(postMesh);
+    }
+  }
+
+  // 6. Y-shaped bifurcated haemal arch (chevron) on tail vertebrae
+  if (chevronHeight > 0.015) {
+    const cR = Math.max(0.01, centrumRadius * 0.16);
+    const joinY = -centrumRadius * 0.88 - chevronHeight * 0.24;
+    const tipX = -centrumLength * 0.42 - chevronHeight * 0.28;
+    const tipY = -centrumRadius * 0.88 - chevronHeight;
+    // Paired proximal arms embracing the ventral centrum
+    for (const side of [1, -1] as const) {
+      const armGeo = createLoftedGeometry(
+        [
+          { pos: new THREE.Vector3(-halfLen * 0.58, -centrumRadius * 0.68, side * centrumRadius * 0.44), rx: cR * 0.85, ry: cR * 0.65 },
+          { pos: new THREE.Vector3(-halfLen * 0.72, joinY, side * cR * 0.22), rx: cR * 0.95, ry: cR * 0.62 },
+        ],
+        4,
+        true,
+        new THREE.Vector3(1, 0, 0),
+      );
+      const armMesh = new THREE.Mesh(armGeo, material);
+      registerMesh(armMesh);
+      group.add(armMesh);
+    }
+    // Swept laterally flattened distal haemal blade
+    const bladeGeo = createLoftedGeometry(
+      [
+        { pos: new THREE.Vector3(-halfLen * 0.72, joinY + cR * 0.3, 0), rx: cR * 1.1, ry: cR * 0.72 },
+        { pos: new THREE.Vector3((tipX - halfLen * 0.72) * 0.5, (joinY + tipY) * 0.5, 0), rx: cR * 1.15, ry: cR * 0.52 },
+        { pos: new THREE.Vector3(tipX, tipY, 0), rx: cR * 0.78, ry: cR * 0.34 },
+      ],
+      4,
+      true,
+      new THREE.Vector3(1, 0, 0),
+    );
+    const bladeMesh = new THREE.Mesh(bladeGeo, material);
+    registerMesh(bladeMesh);
+    group.add(bladeMesh);
+  }
+
+  return group;
+}
+
+/**
+ * Creates a tapered, flattened-oval dorsal rib with a bifurcated proximal head
+ * (capitulum to centrum + tuberculum to transverse process).
+ */
+export function buildRealisticRibGroup(
+  depth: number,
+  width: number,
+  side: 1 | -1,
+  baseRadius: number,
+  material: THREE.Material,
+  registerMesh: (mesh: THREE.Mesh) => void,
+): THREE.Group {
+  const group = new THREE.Group();
+  const curve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0, side * width * 0.14),
+    new THREE.Vector3(0.01, -depth * 0.1, side * width * 0.44),
+    new THREE.Vector3(-0.04, -depth * 0.38, side * width * 0.62),
+    new THREE.Vector3(-0.01, -depth * 0.74, side * width * 0.5),
+    new THREE.Vector3(0.1, -depth * 0.98, side * width * 0.22),
+  ]);
+  const segs = 7;
+  const sections: LoftSection[] = [];
+  for (let i = 0; i <= segs; i++) {
+    const t = i / segs;
+    const p = curve.getPointAt(t);
+    const taper = THREE.MathUtils.lerp(1.05, 0.42, Math.pow(t, 0.75));
+    // Flattened blade: wider along X (fore-aft) than Z (in-out)
+    sections.push({
+      pos: p,
+      rx: baseRadius * taper * 1.38,
+      ry: baseRadius * taper * 0.62,
+    });
+  }
+  const bladeGeo = createLoftedGeometry(sections, 5, true, new THREE.Vector3(1, 0, 0));
+  const bladeMesh = new THREE.Mesh(bladeGeo, material);
+  registerMesh(bladeMesh);
+  group.add(bladeMesh);
+
+  // Proximal double-headed rib fork: capitulum (lower/medial) & tuberculum (upper/lateral)
+  const capGeo = createLoftedGeometry(
+    [
+      { pos: new THREE.Vector3(0, -depth * 0.04, side * width * 0.04), rx: baseRadius * 0.78, ry: baseRadius * 0.68 },
+      { pos: new THREE.Vector3(0, -depth * 0.07, side * width * 0.25), rx: baseRadius * 0.92, ry: baseRadius * 0.62 },
+    ],
+    4,
+    true,
+    new THREE.Vector3(1, 0, 0),
+  );
+  const capMesh = new THREE.Mesh(capGeo, material);
+  registerMesh(capMesh);
+  group.add(capMesh);
+
+  const tubGeo = createLoftedGeometry(
+    [
+      { pos: new THREE.Vector3(0, baseRadius * 1.15, side * width * 0.22), rx: baseRadius * 0.75, ry: baseRadius * 0.65 },
+      { pos: new THREE.Vector3(0, -depth * 0.04, side * width * 0.34), rx: baseRadius * 0.85, ry: baseRadius * 0.62 },
+    ],
+    4,
+    true,
+    new THREE.Vector3(1, 0, 0),
+  );
+  const tubMesh = new THREE.Mesh(tubGeo, material);
+  registerMesh(tubMesh);
+  group.add(tubMesh);
+
+  return group;
+}
+
+/**
+ * Anatomically sculpted theropod ilium with elongated pre-/post-acetabular blades,
+ * pubic/ischial peduncles, supra-acetabular crest, and an open perforated acetabulum ring.
+ * Local origin (0, 0, 0) is the center of the acetabulum (hip socket).
+ */
+export function buildRealisticIliumGroup(
+  scale: number,
+  side: 1 | -1,
+  material: THREE.Material,
+  registerMesh: (mesh: THREE.Mesh) => void,
+): THREE.Group {
+  const group = new THREE.Group();
+  const s = scale;
+  const thick = s * 0.09;
+  const shape = new THREE.Shape();
+  // Pre-acetabular blade (anterior hook curving down/forward at +X)
+  shape.moveTo(0.2 * s, -0.02 * s); // pubic peduncle base (anterior edge of acetabulum)
+  shape.lineTo(0.26 * s, -0.1 * s); // pubic peduncle tip
+  shape.quadraticCurveTo(0.24 * s, 0.06 * s, 0.38 * s, 0.14 * s); // pre-acetabular notch
+  shape.quadraticCurveTo(0.56 * s, 0.08 * s, 0.64 * s, 0.22 * s); // drooping anterior hook
+  shape.quadraticCurveTo(0.62 * s, 0.52 * s, 0.28 * s, 0.56 * s); // arched dorsal rim
+  // Dorsal crest gently sweeping back to long post-acetabular blade (-X)
+  shape.quadraticCurveTo(-0.18 * s, 0.58 * s, -0.58 * s, 0.44 * s);
+  shape.quadraticCurveTo(-0.82 * s, 0.34 * s, -0.84 * s, 0.12 * s); // tapered rear tip
+  shape.quadraticCurveTo(-0.62 * s, 0.06 * s, -0.26 * s, 0.04 * s); // brevis shelf undercut
+  shape.lineTo(-0.24 * s, -0.12 * s); // ischial peduncle tip
+  shape.lineTo(-0.15 * s, -0.03 * s); // posterior edge of acetabulum
+  shape.absarc(0, 0.02 * s, 0.175 * s, -0.22, Math.PI + 0.22, false); // open ventral acetabular arch
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: thick,
+    bevelEnabled: true,
+    bevelThickness: thick * 0.25,
+    bevelSize: thick * 0.2,
+    bevelSegments: 1,
+    curveSegments: 6,
+  });
+  geo.translate(0, 0, -thick * 0.5);
+  const blade = new THREE.Mesh(geo, material);
+  registerMesh(blade);
+  group.add(blade);
+
+  // Raised supra-acetabular rim overhanging the hip socket laterally
+  const rimCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.2 * s, -0.02 * s, side * thick * 0.55),
+    new THREE.Vector3(0.14 * s, 0.19 * s, side * thick * 1.15),
+    new THREE.Vector3(-0.02 * s, 0.23 * s, side * thick * 1.25),
+    new THREE.Vector3(-0.19 * s, 0.13 * s, side * thick * 1.0),
+    new THREE.Vector3(-0.21 * s, -0.06 * s, side * thick * 0.55),
+  ]);
+  const rimSections: LoftSection[] = [];
+  for (let i = 0; i <= 6; i++) {
+    const t = i / 6;
+    const w = s * (0.038 + Math.sin(t * Math.PI) * 0.022);
+    rimSections.push({ pos: rimCurve.getPointAt(t), rx: w, ry: w * 0.85 });
+  }
+  const rimGeo = createLoftedGeometry(rimSections, 5, true, new THREE.Vector3(0, 0, 1));
+  const rimMesh = new THREE.Mesh(rimGeo, material);
+  registerMesh(rimMesh);
+  group.add(rimMesh);
+
+  return group;
+}
+
+/**
+ * Sculpted theropod pubis (gently curved shaft + crescent extruded pubic boot — NO BoxGeometry!).
+ */
+export function buildRealisticPubisGroup(
+  start: THREE.Vector3,
+  end: THREE.Vector3,
+  scale: number,
+  material: THREE.Material,
+  registerMesh: (mesh: THREE.Mesh) => void,
+): THREE.Group {
+  const group = new THREE.Group();
+  const mid = start.clone().lerp(end, 0.5).add(new THREE.Vector3(-scale * 0.06, 0, 0));
+  const shaftGeo = createLoftedGeometry(
+    [
+      { pos: start.clone(), rx: scale * 0.135, ry: scale * 0.088 },
+      { pos: start.clone().lerp(mid, 0.5), rx: scale * 0.095, ry: scale * 0.065 },
+      { pos: mid, rx: scale * 0.072, ry: scale * 0.056 },
+      { pos: mid.clone().lerp(end, 0.6), rx: scale * 0.078, ry: scale * 0.058 },
+      { pos: end.clone(), rx: scale * 0.115, ry: scale * 0.068 },
+    ],
+    6,
+    true,
+    new THREE.Vector3(1, 0, 0),
+  );
+  const shaftMesh = new THREE.Mesh(shaftGeo, material);
+  registerMesh(shaftMesh);
+  group.add(shaftMesh);
+
+  // Sculpted crescent pubic boot (classic prominent Allosaurus anterior + posterior expansion)
+  const bootShape = new THREE.Shape();
+  bootShape.moveTo(-0.34 * scale, 0.04 * scale);
+  bootShape.quadraticCurveTo(-0.14 * scale, 0.13 * scale, 0.08 * scale, 0.1 * scale);
+  bootShape.quadraticCurveTo(0.24 * scale, 0.07 * scale, 0.28 * scale, -0.02 * scale);
+  bootShape.quadraticCurveTo(0.18 * scale, -0.14 * scale, -0.04 * scale, -0.13 * scale);
+  bootShape.quadraticCurveTo(-0.26 * scale, -0.1 * scale, -0.34 * scale, 0.04 * scale);
+  bootShape.closePath();
+
+  const bootThick = scale * 0.12;
+  const bootGeo = new THREE.ExtrudeGeometry(bootShape, {
+    depth: bootThick,
+    bevelEnabled: true,
+    bevelThickness: bootThick * 0.22,
+    bevelSize: bootThick * 0.16,
+    bevelSegments: 1,
+    curveSegments: 6,
+  });
+  bootGeo.translate(0, 0, -bootThick * 0.5);
+  const bootMesh = new THREE.Mesh(bootGeo, material);
+  bootMesh.position.copy(end).add(new THREE.Vector3(0.02 * scale, -0.04 * scale, 0));
+  bootMesh.rotation.z = 0.22;
+  registerMesh(bootMesh);
+  group.add(bootMesh);
+
+  return group;
+}
+
+/**
+ * Sculpted theropod ischium (curved flattened blade with anterior obturator process & distal foot).
+ */
+export function buildRealisticIschiumGroup(
+  start: THREE.Vector3,
+  end: THREE.Vector3,
+  scale: number,
+  material: THREE.Material,
+  registerMesh: (mesh: THREE.Mesh) => void,
+): THREE.Group {
+  const group = new THREE.Group();
+  const mid = start.clone().lerp(end, 0.5).add(new THREE.Vector3(0, -scale * 0.04, 0));
+  const shaftGeo = createLoftedGeometry(
+    [
+      { pos: start.clone(), rx: scale * 0.125, ry: scale * 0.072 },
+      { pos: start.clone().lerp(mid, 0.45), rx: scale * 0.088, ry: scale * 0.052 },
+      { pos: mid, rx: scale * 0.058, ry: scale * 0.042 },
+      { pos: mid.clone().lerp(end, 0.65), rx: scale * 0.062, ry: scale * 0.042 },
+      { pos: end.clone(), rx: scale * 0.095, ry: scale * 0.052 },
+    ],
+    6,
+    true,
+    new THREE.Vector3(0, 1, 0),
+  );
+  const shaftMesh = new THREE.Mesh(shaftGeo, material);
+  registerMesh(shaftMesh);
+  group.add(shaftMesh);
+
+  // Subtle anterior obturator flange near proximal third
+  const obtPos = start.clone().lerp(end, 0.26).add(new THREE.Vector3(scale * 0.075, -scale * 0.03, 0));
+  const obtGeo = createLoftedGeometry(
+    [
+      { pos: obtPos.clone().add(new THREE.Vector3(-scale * 0.04, scale * 0.04, 0)), rx: scale * 0.048, ry: scale * 0.03 },
+      { pos: obtPos.clone().add(new THREE.Vector3(scale * 0.07, -scale * 0.05, 0)), rx: scale * 0.062, ry: scale * 0.028 },
+    ],
+    4,
+    true,
+    new THREE.Vector3(0, 1, 0),
+  );
+  const obtMesh = new THREE.Mesh(obtGeo, material);
+  registerMesh(obtMesh);
+  group.add(obtMesh);
+
+  return group;
+}
+
+/**
+ * Curved, ribcage-hugging scapulocoracoid (eliminates flat plank scapula + SphereGeometry coracoid).
+ * Local origin (0, 0, 0) sits near the scapulocoracoid glenoid socket.
+ */
+export function buildRealisticScapulocoracoid(
+  length: number,
+  side: 1 | -1,
+  material: THREE.Material,
+  registerMesh: (mesh: THREE.Mesh) => void,
+): THREE.Group {
+  const group = new THREE.Group();
+  const L = length;
+
+  // Curved scapular blade sweeping up-and-back AND arching laterally over the ribcage
+  const scapSections: LoftSection[] = [
+    { pos: new THREE.Vector3(0.01 * L, 0.0, 0.0), rx: 0.145 * L, ry: 0.042 * L }, // broad glenoid/acromial base
+    { pos: new THREE.Vector3(-0.14 * L, 0.16 * L, side * 0.042 * L), rx: 0.088 * L, ry: 0.032 * L }, // narrow neck
+    { pos: new THREE.Vector3(-0.34 * L, 0.38 * L, side * 0.07 * L), rx: 0.095 * L, ry: 0.028 * L }, // bowing over rib belly
+    { pos: new THREE.Vector3(-0.56 * L, 0.62 * L, side * 0.062 * L), rx: 0.125 * L, ry: 0.025 * L }, // widening paddle
+    { pos: new THREE.Vector3(-0.74 * L, 0.8 * L, side * 0.028 * L), rx: 0.142 * L, ry: 0.022 * L }, // curving back inward
+    { pos: new THREE.Vector3(-0.8 * L, 0.86 * L, side * 0.01 * L), rx: 0.095 * L, ry: 0.016 * L }, // rounded tip
+  ];
+  const scapGeo = createLoftedGeometry(scapSections, 6, true, new THREE.Vector3(1, 0.4, 0));
+  const scapMesh = new THREE.Mesh(scapGeo, material);
+  registerMesh(scapMesh);
+  group.add(scapMesh);
+
+  // Subtle acromial process flaring forward near base
+  const acromGeo = createLoftedGeometry(
+    [
+      { pos: new THREE.Vector3(0.0, 0.05 * L, side * 0.01 * L), rx: 0.068 * L, ry: 0.032 * L },
+      { pos: new THREE.Vector3(0.11 * L, 0.1 * L, side * 0.018 * L), rx: 0.052 * L, ry: 0.022 * L },
+    ],
+    4,
+    true,
+    new THREE.Vector3(0, 1, 0),
+  );
+  const acromMesh = new THREE.Mesh(acromGeo, material);
+  registerMesh(acromMesh);
+  group.add(acromMesh);
+
+  // Curved crescent coracoid plate (zero SphereGeometry disc!), overlapping smoothly into scapula neck
+  const corShape = new THREE.Shape();
+  corShape.moveTo(-0.095 * L, 0.075 * L);
+  corShape.lineTo(0.11 * L, 0.12 * L);
+  corShape.quadraticCurveTo(0.225 * L, 0.02 * L, 0.19 * L, -0.13 * L);
+  corShape.quadraticCurveTo(0.115 * L, -0.225 * L, 0.015 * L, -0.205 * L); // biceps tubercle / posteroventral tip
+  corShape.quadraticCurveTo(-0.025 * L, -0.105 * L, -0.09 * L, -0.045 * L); // sculpted glenoid notch
+  corShape.closePath();
+
+  const corThick = 0.056 * L;
+  const corGeo = new THREE.ExtrudeGeometry(corShape, {
+    depth: corThick,
+    bevelEnabled: true,
+    bevelThickness: corThick * 0.24,
+    bevelSize: corThick * 0.18,
+    bevelSegments: 1,
+    curveSegments: 8,
+  });
+  corGeo.translate(0, 0, -corThick * 0.5);
+  // Subtle medial wrap matching the front of the ribcage
+  const posAttr = corGeo.attributes.position;
+  for (let i = 0; i < posAttr.count; i++) {
+    const x = posAttr.getX(i);
+    if (x > 0.05 * L) {
+      const t = (x - 0.05 * L) / (0.18 * L);
+      posAttr.setZ(i, posAttr.getZ(i) - side * t * t * 0.042 * L);
+    }
+  }
+  corGeo.computeVertexNormals();
+
+  const corMesh = new THREE.Mesh(corGeo, material);
+  corMesh.position.set(0.02 * L, -0.015 * L, -side * 0.004 * L);
+  registerMesh(corMesh);
+  group.add(corMesh);
+
+  return group;
+}
+
+/**
+ * Anatomical theropod femur built directly in world space between `hipSocket` (acetabulum)
+ * and `knee`: includes in-turned medial head & neck, greater/lesser trochanter,
+ * posterior 4th trochanter, slight sigmoid bow, and paired distal condyles.
+ */
+export function createRealisticFemurGeometry(
+  hipSocket: THREE.Vector3,
+  knee: THREE.Vector3,
+  radius: number,
+  side: 1 | -1,
+): THREE.BufferGeometry {
+  const shaftTop = new THREE.Vector3(hipSocket.x, hipSocket.y - radius * 0.35, side * (Math.abs(hipSocket.z) + radius * 1.15));
+  const dir = knee.clone().sub(shaftTop);
+  const len = dir.length();
+  const unit = dir.clone().normalize();
+  const p = (t: number) => shaftTop.clone().addScaledVector(unit, len * t);
+  const fwd = new THREE.Vector3(1, 0, 0);
+
+  const sections: LoftSection[] = [
+    // In-turned femoral head plugging straight into the open acetabulum
+    { pos: hipSocket.clone(), rx: radius * 0.85, ry: radius * 0.92 },
+    // Constricted femoral neck swinging laterally out to the greater trochanter
+    { pos: hipSocket.clone().lerp(shaftTop, 0.55).add(new THREE.Vector3(0, radius * 0.12, 0)), rx: radius * 0.72, ry: radius * 0.68 },
+    // Greater & lesser trochanter shelf
+    { pos: p(0.04), rx: radius * 1.38, ry: radius * 1.05, offsetN: radius * 0.2 },
+    // Upper shaft tapering
+    { pos: p(0.18), rx: radius * 1.08, ry: radius * 0.96 },
+    // Fourth trochanter posterior muscle flange
+    { pos: p(0.36), rx: radius * 1.24, ry: radius * 0.92, offsetN: -radius * 0.28 },
+    // Mid-shaft with subtle anterior sigmoid bow
+    { pos: p(0.55).add(new THREE.Vector3(radius * 0.32, 0, 0)), rx: radius * 0.92, ry: radius * 0.88 },
+    // Distal flare
+    { pos: p(0.8), rx: radius * 1.18, ry: radius * 1.15, offsetN: -radius * 0.12 },
+    // Paired distal condyles (tibial/fibular condyles separated by intercondylar groove)
+    { pos: p(0.95).add(new THREE.Vector3(-radius * 0.15, 0, 0)), rx: radius * 1.32, ry: radius * 1.52, condyleIndent: 0.28 },
+    { pos: knee.clone(), rx: radius * 0.95, ry: radius * 1.18, condyleIndent: 0.26 },
+  ];
+  return createLoftedGeometry(sections, 8, true, fwd);
+}
+
+/**
+ * Anatomical tibia with flared proximal plateau, anterior cnemial crest, and asymmetric distal malleoli.
+ */
+export function createRealisticTibiaGeometry(
+  knee: THREE.Vector3,
+  ankle: THREE.Vector3,
+  radius: number,
+): THREE.BufferGeometry {
+  const dir = ankle.clone().sub(knee);
+  const len = dir.length();
+  const unit = dir.clone().normalize();
+  const p = (t: number) => knee.clone().addScaledVector(unit, len * t);
+  const sections: LoftSection[] = [
+    { pos: knee.clone(), rx: radius * 1.48, ry: radius * 1.28, offsetN: radius * 0.28 },
+    // Prominent anterior cnemial crest
+    { pos: p(0.1), rx: radius * 1.72, ry: radius * 1.15, offsetN: radius * 0.56 },
+    { pos: p(0.24), rx: radius * 1.08, ry: radius * 0.98, offsetN: radius * 0.14 },
+    { pos: p(0.52), rx: radius * 0.86, ry: radius * 0.92 },
+    { pos: p(0.8), rx: radius * 1.05, ry: radius * 1.24 },
+    // Distal astragalar flare (wide side-to-side, narrower fore-aft)
+    { pos: p(0.94), rx: radius * 0.98, ry: radius * 1.52, condyleIndent: 0.18 },
+    { pos: ankle.clone(), rx: radius * 0.82, ry: radius * 1.32, condyleIndent: 0.18 },
+  ];
+  return createLoftedGeometry(sections, 7, true, new THREE.Vector3(1, 0, 0));
+}
+
+/**
+ * Slender bowed fibula splint flattening toward the distal ankle.
+ */
+export function createRealisticFibulaGeometry(
+  start: THREE.Vector3,
+  end: THREE.Vector3,
+  radius: number,
+): THREE.BufferGeometry {
+  const mid = start.clone().lerp(end, 0.45);
+  return createLoftedGeometry(
+    [
+      { pos: start.clone(), rx: radius * 1.45, ry: radius * 0.85 },
+      { pos: start.clone().lerp(mid, 0.5), rx: radius * 1.05, ry: radius * 0.72 },
+      { pos: mid, rx: radius * 0.82, ry: radius * 0.65 },
+      { pos: end.clone(), rx: radius * 0.88, ry: radius * 0.7 },
+    ],
+    5,
+    true,
+    new THREE.Vector3(1, 0, 0),
+  );
+}
+
+/**
+ * Anatomical theropod humerus with bulbous head, prominent anterior deltopectoral crest,
+ * axial twist, and paired distal elbow condyles.
+ */
+export function createRealisticHumerusGeometry(
+  glenoid: THREE.Vector3,
+  elbow: THREE.Vector3,
+  radius: number,
+  side: 1 | -1,
+): THREE.BufferGeometry {
+  const dir = elbow.clone().sub(glenoid);
+  const len = dir.length();
+  const unit = dir.clone().normalize();
+  const p = (t: number) => glenoid.clone().addScaledVector(unit, len * t);
+  const sections: LoftSection[] = [
+    { pos: glenoid.clone(), rx: radius * 1.32, ry: radius * 1.52, offsetN: -radius * 0.12 },
+    // Iconic projecting deltopectoral crest
+    { pos: p(0.24), rx: radius * 1.72, ry: radius * 0.92, offsetN: radius * 0.62, twist: side * 0.12 },
+    { pos: p(0.45), rx: radius * 0.96, ry: radius * 0.88, twist: side * 0.25 },
+    { pos: p(0.72), rx: radius * 0.92, ry: radius * 1.05, twist: side * 0.35 },
+    // Paired distal condyles
+    { pos: p(0.92), rx: radius * 0.98, ry: radius * 1.48, twist: side * 0.38, condyleIndent: 0.24 },
+    { pos: elbow.clone(), rx: radius * 0.84, ry: radius * 1.24, twist: side * 0.38, condyleIndent: 0.22 },
+  ];
+  return createLoftedGeometry(sections, 7, true, new THREE.Vector3(1, 0, 0));
+}
+
+/**
+ * Ulna with distinct posterior olecranon elbow process.
+ */
+export function createRealisticUlnaGeometry(
+  elbow: THREE.Vector3,
+  wrist: THREE.Vector3,
+  radius: number,
+): THREE.BufferGeometry {
+  const dir = wrist.clone().sub(elbow).normalize();
+  const olecranonTip = elbow.clone().addScaledVector(dir, -radius * 2.2).add(new THREE.Vector3(-radius * 0.8, 0, 0));
+  const mid = elbow.clone().lerp(wrist, 0.5).add(new THREE.Vector3(-radius * 0.4, 0, 0));
+  return createLoftedGeometry(
+    [
+      { pos: olecranonTip, rx: radius * 0.95, ry: radius * 0.72 },
+      { pos: elbow.clone(), rx: radius * 1.38, ry: radius * 0.95 },
+      { pos: mid, rx: radius * 0.72, ry: radius * 0.68 },
+      { pos: wrist.clone(), rx: radius * 0.96, ry: radius * 0.88 },
+    ],
+    5,
+    true,
+    new THREE.Vector3(1, 0, 0),
+  );
+}
+
+/**
+ * Laterally compressed, curved blade claw ungual oriented from `base` along `forwardDir`,
+ * curving downward toward `downDir` (eliminates straight ConeGeometry claws).
+ */
+export function createClawUngualGeometry(
+  base: THREE.Vector3,
+  forwardDir: THREE.Vector3,
+  downDir: THREE.Vector3,
+  length: number,
+  height: number,
+  thickness: number,
+  curveDrop = 0.58,
+): THREE.BufferGeometry {
+  const f = forwardDir.clone().normalize();
+  const d = downDir.clone().normalize();
+  const sections: LoftSection[] = [
+    { pos: base.clone(), rx: height * 0.54, ry: thickness * 0.5 },
+    { pos: base.clone().addScaledVector(f, length * 0.36).addScaledVector(d, length * curveDrop * 0.14), rx: height * 0.44, ry: thickness * 0.38 },
+    { pos: base.clone().addScaledVector(f, length * 0.7).addScaledVector(d, length * curveDrop * 0.48), rx: height * 0.25, ry: thickness * 0.22 },
+    { pos: base.clone().addScaledVector(f, length * 0.96).addScaledVector(d, length * curveDrop), rx: height * 0.055, ry: thickness * 0.045 },
+  ];
+  return createLoftedGeometry(sections, 5, true, d);
+}

@@ -1,17 +1,32 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { BoneRecord, PreservationStatus, SpeciesSpec, ViewMode } from '../types/dino';
 import {
   buildFlipperMeshes,
+  buildRealisticIliumGroup,
+  buildRealisticIschiumGroup,
+  buildRealisticPubisGroup,
+  buildRealisticRibGroup,
+  buildRealisticScapulocoracoid,
+  buildRealisticVertebraMeshes,
   buildSkullAndJaw,
   buildVertebraMeshes,
+  createClawUngualGeometry,
   createIliumGeometry,
+  createLoftedGeometry,
   createLongBoneGeometry,
   createOsteodermScuteGeometry,
+  createRealisticFemurGeometry,
+  createRealisticFibulaGeometry,
+  createRealisticHumerusGeometry,
+  createRealisticTibiaGeometry,
+  createRealisticUlnaGeometry,
   createRibGeometry,
   createScapulaGeometry,
   createStegosaurPlateGeometry,
   createTaperedTubeGeometry,
 } from './boneGeometry';
+import { buildAllosaurusSkullAndJaw } from './skullBuilder';
 
 export interface BuiltSkeleton {
   root: THREE.Group;
@@ -116,6 +131,7 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
     bodyPlan === 'ceratopsian-diabloceratops' ||
     bodyPlan === 'ceratopsian-protoceratops';
   const isTheropod = bodyPlan.startsWith('theropod-');
+  const isAllosaurusTrial = species.id === 'allosaurus';
 
   // 1. SPINAL COLUMN (Cervical, Dorsal, Sacral, Caudal)
   const buildSpineSegment = (
@@ -128,6 +144,7 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
     transverseFactor: number,
     onPlaced?: (idx: number, pos: THREE.Vector3, tangent: THREE.Vector3, radius: number) => void,
     lengthFactor = 0.88,
+    region: 'cervical' | 'dorsal' | 'sacral' | 'caudal' = 'dorsal',
   ) => {
     const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p)));
     const totalLen = curve.getLength();
@@ -143,16 +160,28 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
       const boneId = boneIdFn(i);
       const mat = getMaterial(boneId);
 
-      const vert = buildVertebraMeshes(
-        segLen * lengthFactor,
-        radius,
-        spineH,
-        segLen * 0.58,
-        chevH,
-        radius * transverseFactor,
-        mat,
-        (mesh) => registerMesh(boneId, mesh),
-      );
+      const vert = isAllosaurusTrial
+        ? buildRealisticVertebraMeshes(
+            segLen * lengthFactor,
+            radius,
+            spineH,
+            segLen * 0.58,
+            chevH,
+            radius * transverseFactor,
+            mat,
+            (mesh) => registerMesh(boneId, mesh),
+            region,
+          )
+        : buildVertebraMeshes(
+            segLen * lengthFactor,
+            radius,
+            spineH,
+            segLen * 0.58,
+            chevH,
+            radius * transverseFactor,
+            mat,
+            (mesh) => registerMesh(boneId, mesh),
+          );
       vert.position.copy(pos);
 
       // Align local +X along tangent, keeping local +Y as close to world +Y as possible
@@ -206,6 +235,7 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
         : species.sauropodStyle === 'brachiosaur'
           ? 0.98
           : 0.88,
+    'cervical',
   );
 
   // Dorsals (posterior -> anterior)
@@ -227,28 +257,58 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
       const ribMat = getMaterial('ribs');
 
       for (const side of [1, -1] as const) {
-        const ribGeo = createRibGeometry(depth, width, side, radius * 0.16);
-        const ribMesh = new THREE.Mesh(ribGeo, ribMat);
-        ribMesh.position.copy(pos).add(new THREE.Vector3(0, radius * 0.35, 0));
-        // Slight backward sweep matching rib angle
-        ribMesh.rotation.z = -0.18 + tangent.y * 0.3;
-        registerMesh('ribs', ribMesh);
-        root.add(ribMesh);
+        if (isAllosaurusTrial) {
+          const ribGroup = buildRealisticRibGroup(depth, width, side, radius * 0.16, ribMat, (m) =>
+            registerMesh('ribs', m),
+          );
+          ribGroup.position.copy(pos).add(new THREE.Vector3(0, radius * 0.35, 0));
+          ribGroup.rotation.z = -0.18 + tangent.y * 0.3;
+          root.add(ribGroup);
+        } else {
+          const ribGeo = createRibGeometry(depth, width, side, radius * 0.16);
+          const ribMesh = new THREE.Mesh(ribGeo, ribMat);
+          ribMesh.position.copy(pos).add(new THREE.Vector3(0, radius * 0.35, 0));
+          // Slight backward sweep matching rib angle
+          ribMesh.rotation.z = -0.18 + tangent.y * 0.3;
+          registerMesh('ribs', ribMesh);
+          root.add(ribMesh);
+        }
       }
 
       // Gastralia (belly ribs) for theropods
       if (species.hasGastralia && idx >= 1 && idx <= spine.dorsalCount - 3) {
         const gastMat = getMaterial('gastralia');
-        const gastCurve = new THREE.CatmullRomCurve3([
-          new THREE.Vector3(0.18, -depth * 0.96, -width * 0.18),
-          new THREE.Vector3(0.26, -depth * 1.03, 0),
-          new THREE.Vector3(0.18, -depth * 0.96, width * 0.18),
-        ]);
-        const gastGeo = new THREE.TubeGeometry(gastCurve, 10, radius * 0.08, 6, false);
-        const gastMesh = new THREE.Mesh(gastGeo, gastMat);
-        gastMesh.position.copy(pos);
-        registerMesh('gastralia', gastMesh);
-        root.add(gastMesh);
+        if (isAllosaurusTrial) {
+          // Slender paired V-chevron belly ribs curving smoothly across the ventral midline
+          for (const side of [1, -1] as const) {
+            const gGeo = createLoftedGeometry(
+              [
+                { pos: new THREE.Vector3(0.245, -depth * 1.005, -side * 0.028), rx: radius * 0.072, ry: radius * 0.042 },
+                { pos: new THREE.Vector3(0.228, -depth * 1.0, side * width * 0.055), rx: radius * 0.078, ry: radius * 0.044 },
+                { pos: new THREE.Vector3(0.19, -depth * 0.985, side * width * 0.145), rx: radius * 0.065, ry: radius * 0.036 },
+                { pos: new THREE.Vector3(0.135, -depth * 0.925, side * width * 0.25), rx: radius * 0.038, ry: radius * 0.026 },
+              ],
+              4,
+              true,
+              new THREE.Vector3(1, 0, 0),
+            );
+            const gMesh = new THREE.Mesh(gGeo, gastMat);
+            gMesh.position.copy(pos);
+            registerMesh('gastralia', gMesh);
+            root.add(gMesh);
+          }
+        } else {
+          const gastCurve = new THREE.CatmullRomCurve3([
+            new THREE.Vector3(0.18, -depth * 0.96, -width * 0.18),
+            new THREE.Vector3(0.26, -depth * 1.03, 0),
+            new THREE.Vector3(0.18, -depth * 0.96, width * 0.18),
+          ]);
+          const gastGeo = new THREE.TubeGeometry(gastCurve, 10, radius * 0.08, 6, false);
+          const gastMesh = new THREE.Mesh(gastGeo, gastMat);
+          gastMesh.position.copy(pos);
+          registerMesh('gastralia', gastMesh);
+          root.add(gastMesh);
+        }
       }
 
       // Twin dorsal neural spine prongs (Amargasaurus!)
@@ -269,6 +329,8 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
         }
       }
     },
+    0.88,
+    'dorsal',
   );
 
   // Sacrum (posterior -> anterior)
@@ -280,6 +342,9 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
     () => 0,
     () => 'sacrum',
     3.4,
+    undefined,
+    0.88,
+    'sacral',
   );
 
   // Tail (anterior -> posterior tip; note points go from hip backward)
@@ -292,20 +357,31 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
     (_, i) => spine.tailChevronHeights[i] ?? 0,
     (i) => (i < proximalTailCount ? 'caudals-proximal' : 'caudals-distal'),
     2.2,
+    undefined,
+    0.88,
+    'caudal',
   );
 
   // 2. SKULL & MANDIBLE
   const headPos = neckCurve.getPointAt(1);
   const headTangent = neckCurve.getTangentAt(1).normalize();
-  const { skullGroup, jawGroup } = buildSkullAndJaw(
-    bodyPlan,
-    species.skullScale,
-    getMaterial('skull'),
-    getMaterial('mandible'),
-    (m) => registerMesh('skull', m),
-    (m) => registerMesh('mandible', m),
-    species.sauropodStyle,
-  );
+  const { skullGroup, jawGroup } = isAllosaurusTrial
+    ? buildAllosaurusSkullAndJaw(
+        species.skullScale,
+        getMaterial('skull'),
+        getMaterial('mandible'),
+        (m) => registerMesh('skull', m),
+        (m) => registerMesh('mandible', m),
+      )
+    : buildSkullAndJaw(
+        bodyPlan,
+        species.skullScale,
+        getMaterial('skull'),
+        getMaterial('mandible'),
+        (m) => registerMesh('skull', m),
+        (m) => registerMesh('mandible', m),
+        species.sauropodStyle,
+      );
   const headPivot = new THREE.Group();
   headPivot.position.copy(headPos).add(
     new THREE.Vector3(
@@ -335,9 +411,48 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
   const hipW = limbs.hipWidth;
 
   const iliumScale = Math.max(0.22, hipY * (bodyPlan === 'sauropod' ? 0.48 : 0.44));
-  const iliumGeo = createIliumGeometry(iliumScale, iliumScale * 0.82, iliumScale * 0.11);
+  const iliumGeo = isAllosaurusTrial
+    ? null
+    : createIliumGeometry(iliumScale, iliumScale * 0.82, iliumScale * 0.11);
   for (const side of [1, -1] as const) {
-    const iliumMesh = new THREE.Mesh(iliumGeo, getMaterial('ilium'));
+    if (isAllosaurusTrial) {
+      const acetabulumZ = side * hipW * 0.74;
+      const iliumGroup = buildRealisticIliumGroup(iliumScale, side, getMaterial('ilium'), (m) =>
+        registerMesh('ilium', m),
+      );
+      // Origin of iliumGroup is centered directly on the open acetabulum ring!
+      iliumGroup.position.set(hipX, hipY, acetabulumZ);
+      root.add(iliumGroup);
+
+      // Pubis (curved shaft + crescent extruded pubic boot — no BoxGeometry!)
+      const pubisLen = iliumScale * 0.94;
+      const pubisStart = new THREE.Vector3(hipX + iliumScale * 0.22, hipY - iliumScale * 0.08, side * hipW * 0.72);
+      const pubisEnd = new THREE.Vector3(
+        hipX + iliumScale * 0.44,
+        hipY - pubisLen * 0.94,
+        side * hipW * 0.48,
+      );
+      const pubisGroup = buildRealisticPubisGroup(pubisStart, pubisEnd, iliumScale, getMaterial('pubis'), (m) =>
+        registerMesh('pubis', m),
+      );
+      root.add(pubisGroup);
+
+      // Ischium (flattened curved blade with obturator process)
+      const ischLen = iliumScale * 0.88;
+      const ischStart = new THREE.Vector3(hipX - iliumScale * 0.2, hipY - iliumScale * 0.08, side * hipW * 0.7);
+      const ischEnd = new THREE.Vector3(
+        hipX - iliumScale * 0.72,
+        hipY - ischLen * 0.66,
+        side * hipW * 0.44,
+      );
+      const ischGroup = buildRealisticIschiumGroup(ischStart, ischEnd, iliumScale, getMaterial('ischium'), (m) =>
+        registerMesh('ischium', m),
+      );
+      root.add(ischGroup);
+      continue;
+    }
+
+    const iliumMesh = new THREE.Mesh(iliumGeo!, getMaterial('ilium'));
     iliumMesh.position.set(hipX, hipY + iliumScale * 0.2, side * hipW * 0.72);
     registerMesh('ilium', iliumMesh);
     root.add(iliumMesh);
@@ -457,34 +572,57 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
     }
 
     // Femur
-    const femurGeo = createLongBoneGeometry(
-      hipSocket.distanceTo(knee),
-      limbs.femurRadius,
-      1.68,
-      bodyPlan === 'sauropod' ? 0.06 : 0.05,
-    );
-    const femurMesh = new THREE.Mesh(femurGeo, getMaterial(`femur-${suffix}`));
-    orientAlongVector(femurMesh, hipSocket, knee);
-    registerMesh(`femur-${suffix}`, femurMesh);
-    root.add(femurMesh);
+    if (isAllosaurusTrial) {
+      // Seat in-turned femoral head straight into the open acetabulum ring (hipW * 0.74)
+      const acetabulum = new THREE.Vector3(hipX, hipY, side * hipW * 0.74);
+      const femurGeo = createRealisticFemurGeometry(acetabulum, knee, limbs.femurRadius, side);
+      const femurMesh = new THREE.Mesh(femurGeo, getMaterial(`femur-${suffix}`));
+      registerMesh(`femur-${suffix}`, femurMesh);
+      root.add(femurMesh);
+    } else {
+      const femurGeo = createLongBoneGeometry(
+        hipSocket.distanceTo(knee),
+        limbs.femurRadius,
+        1.68,
+        bodyPlan === 'sauropod' ? 0.06 : 0.05,
+      );
+      const femurMesh = new THREE.Mesh(femurGeo, getMaterial(`femur-${suffix}`));
+      orientAlongVector(femurMesh, hipSocket, knee);
+      registerMesh(`femur-${suffix}`, femurMesh);
+      root.add(femurMesh);
+    }
 
     // Tibia
     const tibiaLen = knee.distanceTo(ankle);
-    const tibiaGeo = createLongBoneGeometry(tibiaLen, limbs.tibiaRadius, 1.55);
-    const tibiaMesh = new THREE.Mesh(tibiaGeo, getMaterial(`tibia-${suffix}`));
-    orientAlongVector(tibiaMesh, knee, ankle);
-    registerMesh(`tibia-${suffix}`, tibiaMesh);
-    root.add(tibiaMesh);
+    if (isAllosaurusTrial) {
+      const tibiaGeo = createRealisticTibiaGeometry(knee, ankle, limbs.tibiaRadius);
+      const tibiaMesh = new THREE.Mesh(tibiaGeo, getMaterial(`tibia-${suffix}`));
+      registerMesh(`tibia-${suffix}`, tibiaMesh);
+      root.add(tibiaMesh);
+    } else {
+      const tibiaGeo = createLongBoneGeometry(tibiaLen, limbs.tibiaRadius, 1.55);
+      const tibiaMesh = new THREE.Mesh(tibiaGeo, getMaterial(`tibia-${suffix}`));
+      orientAlongVector(tibiaMesh, knee, ankle);
+      registerMesh(`tibia-${suffix}`, tibiaMesh);
+      root.add(tibiaMesh);
+    }
 
     // Fibula (parallel, slightly lateral & posterior to tibia)
     const fibOffset = new THREE.Vector3(-limbs.tibiaRadius * 0.45, 0, side * limbs.tibiaRadius * 1.15);
     const fibStart = knee.clone().add(fibOffset);
     const fibEnd = ankle.clone().add(fibOffset);
-    const fibGeo = createLongBoneGeometry(fibStart.distanceTo(fibEnd) * 0.96, limbs.fibulaRadius, 1.45);
-    const fibMesh = new THREE.Mesh(fibGeo, getMaterial(`fibula-${suffix}`));
-    orientAlongVector(fibMesh, fibStart, fibEnd);
-    registerMesh(`fibula-${suffix}`, fibMesh);
-    root.add(fibMesh);
+    if (isAllosaurusTrial) {
+      const fibGeo = createRealisticFibulaGeometry(fibStart, fibEnd, limbs.fibulaRadius);
+      const fibMesh = new THREE.Mesh(fibGeo, getMaterial(`fibula-${suffix}`));
+      registerMesh(`fibula-${suffix}`, fibMesh);
+      root.add(fibMesh);
+    } else {
+      const fibGeo = createLongBoneGeometry(fibStart.distanceTo(fibEnd) * 0.96, limbs.fibulaRadius, 1.45);
+      const fibMesh = new THREE.Mesh(fibGeo, getMaterial(`fibula-${suffix}`));
+      orientAlongVector(fibMesh, fibStart, fibEnd);
+      registerMesh(`fibula-${suffix}`, fibMesh);
+      root.add(fibMesh);
+    }
 
     // Pes (Metatarsals + Toes planted on y = 0)
     const pesId = `pes-${suffix}`;
@@ -509,6 +647,132 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
         registerMesh(pesId, toe);
         root.add(toe);
       }
+    } else if (isAllosaurusTrial) {
+      // Bridging astragalus/calcaneum ankle cap tying tibia/fibula seamlessly to metatarsals
+      const ankleCapGeo = createLoftedGeometry(
+        [
+          { pos: ankle.clone().add(new THREE.Vector3(-0.01, 0.028, -limbs.tibiaRadius * 1.05)), rx: limbs.tibiaRadius * 0.72, ry: limbs.tibiaRadius * 0.68 },
+          { pos: ankle.clone().add(new THREE.Vector3(0.015, -0.018, 0)), rx: limbs.tibiaRadius * 0.88, ry: limbs.tibiaRadius * 0.92 },
+          { pos: ankle.clone().add(new THREE.Vector3(-0.01, 0.028, limbs.tibiaRadius * 1.05)), rx: limbs.tibiaRadius * 0.72, ry: limbs.tibiaRadius * 0.68 },
+        ],
+        6,
+        true,
+        new THREE.Vector3(1, 0, 0),
+      );
+      const ankleCap = new THREE.Mesh(ankleCapGeo, pesMat);
+      registerMesh(pesId, ankleCap);
+      root.add(ankleCap);
+
+      // 3 appressed metatarsals (II, III, IV) + multi-phalangeal toes (2-3-4) + curved blade claws + hallux I
+      const digits: Array<{
+        zAnkle: number;
+        zMtp: number;
+        xMtp: number;
+        yMtp: number;
+        spread: number;
+        phalanxCount: number;
+        toeLen: number;
+        r: number;
+      }> = [
+        // Digit II (inner, shorter)
+        { zAnkle: -side * 0.03, zMtp: -side * 0.072, xMtp: -0.02, yMtp: 0.068, spread: -side * 0.32, phalanxCount: 2, toeLen: limbs.footLength * 0.42, r: limbs.fibulaRadius * 0.64 },
+        // Digit III (middle, longest weight-bearing toe)
+        { zAnkle: 0, zMtp: 0, xMtp: 0.035, yMtp: 0.072, spread: 0, phalanxCount: 3, toeLen: limbs.footLength * 0.56, r: limbs.fibulaRadius * 0.72 },
+        // Digit IV (outer)
+        { zAnkle: side * 0.03, zMtp: side * 0.076, xMtp: -0.025, yMtp: 0.064, spread: side * 0.34, phalanxCount: 4, toeLen: limbs.footLength * 0.46, r: limbs.fibulaRadius * 0.58 },
+      ];
+
+      for (const dig of digits) {
+        const mtStart = ankle.clone().add(new THREE.Vector3(0, -0.01, dig.zAnkle));
+        const mtEnd = new THREE.Vector3(footPos.x + dig.xMtp, dig.yMtp, z + dig.zMtp);
+        const mtMid = mtStart.clone().lerp(mtEnd, 0.5);
+        const mtGeo = createLoftedGeometry(
+          [
+            { pos: mtStart, rx: dig.r * 1.25, ry: dig.r * 0.95 },
+            { pos: mtMid, rx: dig.r * 0.95, ry: dig.r * 0.78 },
+            { pos: mtEnd, rx: dig.r * 1.32, ry: dig.r * 1.15 },
+          ],
+          5,
+          true,
+          new THREE.Vector3(1, 0, 0),
+        );
+        const mtMesh = new THREE.Mesh(mtGeo, pesMat);
+        registerMesh(pesId, mtMesh);
+        root.add(mtMesh);
+
+        // Articulated phalanges descending gently to plant squarely on y = 0
+        const fwd = new THREE.Vector3(Math.cos(dig.spread), 0, Math.sin(dig.spread));
+        let cur = mtEnd.clone();
+        const segTotal = dig.toeLen;
+        for (let pIdx = 0; pIdx < dig.phalanxCount; pIdx++) {
+          const t0 = pIdx / dig.phalanxCount;
+          const segL = (segTotal / dig.phalanxCount) * (1.12 - t0 * 0.22);
+          const nextY = THREE.MathUtils.lerp(dig.yMtp, 0.046, Math.min(1, (pIdx + 1) / dig.phalanxCount));
+          const next = new THREE.Vector3(
+            cur.x + fwd.x * segL,
+            nextY,
+            cur.z + fwd.z * segL,
+          );
+          const mid = cur.clone().lerp(next, 0.5);
+          const pr = dig.r * (0.96 - t0 * 0.22);
+          const phGeo = createLoftedGeometry(
+            [
+              { pos: cur, rx: pr * 1.18, ry: pr * 1.05 },
+              { pos: mid, rx: pr * 0.78, ry: pr * 0.74 },
+              { pos: next, rx: pr * 1.12, ry: pr * 0.96 },
+            ],
+            5,
+            true,
+            new THREE.Vector3(0, 1, 0),
+          );
+          const phMesh = new THREE.Mesh(phGeo, pesMat);
+          registerMesh(pesId, phMesh);
+          root.add(phMesh);
+          cur = next;
+        }
+
+        // Curved, laterally compressed blade ungual kissing y = 0 cleanly
+        const clawGeo = createClawUngualGeometry(
+          cur,
+          fwd,
+          new THREE.Vector3(0, -1, 0),
+          limbs.footLength * 0.2,
+          dig.r * 1.65,
+          dig.r * 0.9,
+          0.26,
+        );
+        const clawMesh = new THREE.Mesh(clawGeo, pesMat);
+        registerMesh(pesId, clawMesh);
+        root.add(clawMesh);
+      }
+
+      // Vestigial hallux (digit I) perched on rear-medial metatarsus
+      const halluxBase = ankle.clone().lerp(footPos, 0.68).add(new THREE.Vector3(-0.04, 0, -side * 0.068));
+      const halluxMid = halluxBase.clone().add(new THREE.Vector3(-0.075, -0.055, -side * 0.025));
+      const halluxGeo = createLoftedGeometry(
+        [
+          { pos: halluxBase, rx: limbs.fibulaRadius * 0.42, ry: limbs.fibulaRadius * 0.35 },
+          { pos: halluxMid, rx: limbs.fibulaRadius * 0.34, ry: limbs.fibulaRadius * 0.3 },
+        ],
+        4,
+        true,
+        new THREE.Vector3(0, 1, 0),
+      );
+      const halluxMesh = new THREE.Mesh(halluxGeo, pesMat);
+      registerMesh(pesId, halluxMesh);
+      root.add(halluxMesh);
+      const halluxClawGeo = createClawUngualGeometry(
+        halluxMid,
+        new THREE.Vector3(-0.92, -0.25, -side * 0.25),
+        new THREE.Vector3(0, -1, 0),
+        0.085,
+        0.036,
+        0.02,
+        0.45,
+      );
+      const halluxClaw = new THREE.Mesh(halluxClawGeo, pesMat);
+      registerMesh(pesId, halluxClaw);
+      root.add(halluxClaw);
     } else {
       // Theropod elongated metatarsus + 3 splayed clawed toes
       const metaGeo = createLongBoneGeometry(ankle.distanceTo(footPos), limbs.tibiaRadius * 0.72, 1.35);
@@ -570,13 +834,25 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
   const shY = limbs.shoulderY;
   const shW = limbs.shoulderWidth;
 
-  const scapGeo = createScapulaGeometry(
-    limbs.scapulaLength,
-    limbs.scapulaLength * 0.24,
-    limbs.scapulaLength * 0.055,
-  );
+  const scapGeo = isAllosaurusTrial
+    ? null
+    : createScapulaGeometry(
+        limbs.scapulaLength,
+        limbs.scapulaLength * 0.24,
+        limbs.scapulaLength * 0.055,
+      );
   for (const side of [1, -1] as const) {
-    const scapMesh = new THREE.Mesh(scapGeo, getMaterial('scapula'));
+    if (isAllosaurusTrial) {
+      const scapCor = buildRealisticScapulocoracoid(limbs.scapulaLength, side, getMaterial('scapula'), (m) =>
+        registerMesh('scapula', m),
+      );
+      // Slight lateral clear outside the thoracic rib belly
+      scapCor.position.set(shX, shY, side * (shW + 0.025));
+      root.add(scapCor);
+      continue;
+    }
+
+    const scapMesh = new THREE.Mesh(scapGeo!, getMaterial('scapula'));
     scapMesh.position.set(shX, shY, side * shW);
     scapMesh.rotation.z = 0.72;
     registerMesh('scapula', scapMesh);
@@ -730,24 +1006,60 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
     }
 
     // Humerus
-    const humGeo = createLongBoneGeometry(glenoid.distanceTo(elbow), limbs.humerusRadius, 1.65);
-    const humMesh = new THREE.Mesh(humGeo, getMaterial(`humerus-${suffix}`));
-    orientAlongVector(humMesh, glenoid, elbow);
-    registerMesh(`humerus-${suffix}`, humMesh);
-    root.add(humMesh);
+    if (isAllosaurusTrial) {
+      const humGeo = createRealisticHumerusGeometry(glenoid, elbow, limbs.humerusRadius, side);
+      const humMesh = new THREE.Mesh(humGeo, getMaterial(`humerus-${suffix}`));
+      registerMesh(`humerus-${suffix}`, humMesh);
+      root.add(humMesh);
+    } else {
+      const humGeo = createLongBoneGeometry(glenoid.distanceTo(elbow), limbs.humerusRadius, 1.65);
+      const humMesh = new THREE.Mesh(humGeo, getMaterial(`humerus-${suffix}`));
+      orientAlongVector(humMesh, glenoid, elbow);
+      registerMesh(`humerus-${suffix}`, humMesh);
+      root.add(humMesh);
+    }
 
     // Radius & Ulna (paired forearm)
     const forearmId = `forearm-${suffix}`;
     const forearmMat = getMaterial(forearmId);
     const forearmLen = elbow.distanceTo(wrist);
-    for (const offset of [-0.45, 0.45]) {
-      const fGeo = createLongBoneGeometry(forearmLen, limbs.forearmRadius * 0.72, 1.4);
-      const fMesh = new THREE.Mesh(fGeo, forearmMat);
-      const s = elbow.clone().add(new THREE.Vector3(offset * limbs.forearmRadius, 0, side * offset * limbs.forearmRadius * 0.4));
-      const e = wrist.clone().add(new THREE.Vector3(offset * limbs.forearmRadius, 0, side * offset * limbs.forearmRadius * 0.4));
-      orientAlongVector(fMesh, s, e);
-      registerMesh(forearmId, fMesh);
-      root.add(fMesh);
+    if (isAllosaurusTrial) {
+      const uOffset = new THREE.Vector3(-limbs.forearmRadius * 0.55, 0, side * limbs.forearmRadius * 0.45);
+      const rOffset = new THREE.Vector3(limbs.forearmRadius * 0.55, 0, -side * limbs.forearmRadius * 0.35);
+      const ulnaGeo = createRealisticUlnaGeometry(
+        elbow.clone().add(uOffset),
+        wrist.clone().add(uOffset),
+        limbs.forearmRadius * 0.78,
+      );
+      const ulnaMesh = new THREE.Mesh(ulnaGeo, forearmMat);
+      registerMesh(forearmId, ulnaMesh);
+      root.add(ulnaMesh);
+
+      const radStart = elbow.clone().add(rOffset);
+      const radEnd = wrist.clone().add(rOffset);
+      const radGeo = createLoftedGeometry(
+        [
+          { pos: radStart, rx: limbs.forearmRadius * 0.78, ry: limbs.forearmRadius * 0.68 },
+          { pos: radStart.clone().lerp(radEnd, 0.5), rx: limbs.forearmRadius * 0.52, ry: limbs.forearmRadius * 0.48 },
+          { pos: radEnd, rx: limbs.forearmRadius * 0.72, ry: limbs.forearmRadius * 0.62 },
+        ],
+        5,
+        true,
+        new THREE.Vector3(1, 0, 0),
+      );
+      const radMesh = new THREE.Mesh(radGeo, forearmMat);
+      registerMesh(forearmId, radMesh);
+      root.add(radMesh);
+    } else {
+      for (const offset of [-0.45, 0.45]) {
+        const fGeo = createLongBoneGeometry(forearmLen, limbs.forearmRadius * 0.72, 1.4);
+        const fMesh = new THREE.Mesh(fGeo, forearmMat);
+        const s = elbow.clone().add(new THREE.Vector3(offset * limbs.forearmRadius, 0, side * offset * limbs.forearmRadius * 0.4));
+        const e = wrist.clone().add(new THREE.Vector3(offset * limbs.forearmRadius, 0, side * offset * limbs.forearmRadius * 0.4));
+        orientAlongVector(fMesh, s, e);
+        registerMesh(forearmId, fMesh);
+        root.add(fMesh);
+      }
     }
 
     // Manus (Hand / Columnar forefoot)
@@ -773,6 +1085,62 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
           registerMesh(manusId, toe);
           root.add(toe);
         }
+      }
+    } else if (isAllosaurusTrial) {
+      // Iconic 3-fingered Allosaurus grasping hand: 3 metacarpals + 2 phalanges + curved blade claws
+      const handSpecs: Array<{
+        zOff: number;
+        dir: THREE.Vector3;
+        mcLen: number;
+        p1Len: number;
+        p2Len: number;
+        clawLen: number;
+        r: number;
+      }> = [
+        // Digit I (inner thumb — stoutest, largest hooked grasping claw!)
+        { zOff: -side * 0.022, dir: new THREE.Vector3(0.72, -0.56, -side * 0.34).normalize(), mcLen: limbs.handLength * 0.22, p1Len: limbs.handLength * 0.24, p2Len: 0, clawLen: limbs.handLength * 0.42, r: limbs.forearmRadius * 0.56 },
+        // Digit II (middle — longest)
+        { zOff: 0, dir: new THREE.Vector3(0.8, -0.54, -side * 0.06).normalize(), mcLen: limbs.handLength * 0.34, p1Len: limbs.handLength * 0.24, p2Len: limbs.handLength * 0.22, clawLen: limbs.handLength * 0.34, r: limbs.forearmRadius * 0.46 },
+        // Digit III (outer — slenderest)
+        { zOff: side * 0.022, dir: new THREE.Vector3(0.74, -0.62, side * 0.22).normalize(), mcLen: limbs.handLength * 0.28, p1Len: limbs.handLength * 0.18, p2Len: limbs.handLength * 0.16, clawLen: limbs.handLength * 0.26, r: limbs.forearmRadius * 0.36 },
+      ];
+      for (const h of handSpecs) {
+        let cur = wrist.clone().add(new THREE.Vector3(0, 0, h.zOff));
+        const segments = h.p2Len > 0 ? [h.mcLen, h.p1Len, h.p2Len] : [h.mcLen, h.p1Len];
+        for (let si = 0; si < segments.length; si++) {
+          const segL = segments[si];
+          // Curl fingers slightly inward/downward for natural predatory poise
+          const curl = new THREE.Vector3(h.dir.x - si * 0.14, h.dir.y - si * 0.22, h.dir.z - side * si * 0.1).normalize();
+          const next = cur.clone().addScaledVector(curl, segL);
+          const mid = cur.clone().lerp(next, 0.5);
+          const sr = h.r * (1 - si * 0.14);
+          const sGeo = createLoftedGeometry(
+            [
+              { pos: cur, rx: sr * 1.18, ry: sr * 1.0 },
+              { pos: mid, rx: sr * 0.78, ry: sr * 0.72 },
+              { pos: next, rx: sr * 1.1, ry: sr * 0.94 },
+            ],
+            5,
+            true,
+            new THREE.Vector3(0, 1, 0),
+          );
+          const sMesh = new THREE.Mesh(sGeo, manusMat);
+          registerMesh(manusId, sMesh);
+          root.add(sMesh);
+          cur = next;
+        }
+        const clawGeo = createClawUngualGeometry(
+          cur,
+          new THREE.Vector3(0.55, -0.78, -side * 0.25),
+          new THREE.Vector3(-0.7, -0.65, -side * 0.15),
+          h.clawLen,
+          h.r * 1.85,
+          h.r * 0.88,
+          0.72,
+        );
+        const clawMesh = new THREE.Mesh(clawGeo, manusMat);
+        registerMesh(manusId, clawMesh);
+        root.add(clawMesh);
       }
     } else {
       const digitCount = bodyPlan === 'theropod-tyrannosaur' ? 2 : 3;
@@ -1037,6 +1405,71 @@ export function buildSkeleton(species: SpeciesSpec): BuiltSkeleton {
     base.receiveShadow = true;
     root.add(base);
     stanchionMeshes.push({ pole, base, supportBoneIds: def.supportBoneIds });
+  }
+
+  // Optional mobile optimization (enabled on Allosaurus trial):
+  // Merge all sub-meshes per boneId into a single draw call while keeping
+  // picking, highlighting, view modes, and disposal identical.
+  if (isAllosaurusTrial) {
+    root.updateMatrixWorld(true);
+    const disposedSourceGeos = new Set<THREE.BufferGeometry>();
+    const mergedGeos: THREE.BufferGeometry[] = [];
+    const groupsToPrune = new Set<THREE.Object3D>();
+
+    for (const [boneId, meshes] of boneMeshes.entries()) {
+      if (meshes.length <= 1) {
+        if (meshes.length === 1) mergedGeos.push(meshes[0].geometry);
+        continue;
+      }
+      const normalized: THREE.BufferGeometry[] = [];
+      for (const m of meshes) {
+        const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+        g.applyMatrix4(m.matrixWorld);
+        if (!g.attributes.normal) g.computeVertexNormals();
+        // Strip unused UVs (solid bone materials) to keep buffers lean for mobile
+        for (const attr of Object.keys(g.attributes)) {
+          if (attr !== 'position' && attr !== 'normal') {
+            g.deleteAttribute(attr);
+          }
+        }
+        normalized.push(g);
+        disposedSourceGeos.add(m.geometry);
+        if (m.parent && m.parent !== root) groupsToPrune.add(m.parent);
+        m.parent?.remove(m);
+      }
+      const merged = mergeGeometries(normalized, false);
+      for (const ng of normalized) ng.dispose();
+      if (!merged) continue;
+
+      const status = species.bones[boneId]?.status ?? 'speculated';
+      const mergedMesh = new THREE.Mesh(merged, getMaterial(boneId));
+      mergedMesh.name = `bone-${boneId}`;
+      mergedMesh.userData.boneId = boneId;
+      mergedMesh.castShadow = status !== 'speculated';
+      mergedMesh.receiveShadow = true;
+      root.add(mergedMesh);
+
+      boneMeshes.set(boneId, [mergedMesh]);
+      mergedGeos.push(merged);
+    }
+
+    for (const g of disposedSourceGeos) g.dispose();
+    // Clean up empty intermediate groups left behind after merging
+    for (const grp of groupsToPrune) {
+      if (grp.children.length === 0) grp.parent?.remove(grp);
+    }
+    // Remove nested empty groups (e.g. skullGroup/jawGroup inside headPivot)
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = root.children.length - 1; i >= 0; i--) {
+        const child = root.children[i];
+        if (child instanceof THREE.Group && child.children.length === 0) {
+          root.remove(child);
+        }
+      }
+    }
+
+    geometries.length = 0;
+    geometries.push(...mergedGeos);
   }
 
   // Compute bounding box & per-bone centroid for camera focusing
