@@ -115,7 +115,8 @@ function announce(message: string): void {
 }
 
 function populateSpeciesSelect(): void {
-  for (const sp of SPECIES_LIST) {
+  const sorted = [...SPECIES_LIST].sort((a, b) => a.name.localeCompare(b.name));
+  for (const sp of sorted) {
     const option = document.createElement('option');
     option.value = sp.id;
     option.textContent = `${sp.name} (${sp.completenessPercent}% known)`;
@@ -238,10 +239,31 @@ function selectBone(boneId: string | null, focusCamera: boolean): void {
   }
 }
 
-function loadSpeciesById(speciesId: string): void {
+function getInitialSpecies(): SpeciesSpec {
+  const param = new URLSearchParams(window.location.search).get('species');
+  if (param) {
+    const match = SPECIES_LIST.find((s) => s.id === param);
+    if (match) return match;
+  }
+  return SPECIES_LIST[0];
+}
+
+function syncUrlSpecies(speciesId: string, mode: 'push' | 'replace'): void {
+  const url = new URL(window.location.href);
+  if (url.searchParams.get('species') === speciesId && mode === 'push') return;
+  url.searchParams.set('species', speciesId);
+  if (mode === 'push') {
+    window.history.pushState({ species: speciesId }, '', url);
+  } else {
+    window.history.replaceState({ species: speciesId }, '', url);
+  }
+}
+
+function loadSpeciesById(speciesId: string, historyMode: 'push' | 'replace' | 'none' = 'push'): void {
   const found = SPECIES_LIST.find((s) => s.id === speciesId);
   if (!found) return;
   currentSpecies = found;
+  speciesSelect.value = found.id;
   selectedBoneId = null;
   hoverTooltip.hidden = true;
   scene.loadSpecies(found);
@@ -249,6 +271,9 @@ function loadSpeciesById(speciesId: string): void {
   renderSpeciesInfo(found);
   renderBoneDetail(null);
   renderInventoryList();
+  if (historyMode !== 'none') {
+    syncUrlSpecies(found.id, historyMode);
+  }
   if (inspectorPanel) {
     inspectorPanel.scrollTop = 0;
   }
@@ -343,6 +368,14 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
+window.addEventListener('popstate', () => {
+  const next = getInitialSpecies();
+  if (next.id !== currentSpecies.id) {
+    loadSpeciesById(next.id, 'none');
+  }
+});
+
 // Initialize
+currentSpecies = getInitialSpecies();
 populateSpeciesSelect();
-loadSpeciesById(currentSpecies.id);
+loadSpeciesById(currentSpecies.id, 'replace');
