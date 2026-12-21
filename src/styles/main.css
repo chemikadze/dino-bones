@@ -933,9 +933,40 @@
 
   .clade-dialog-actions {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
+    justify-content: flex-end;
     gap: 0.45rem;
     flex-shrink: 0;
+  }
+
+  .clade-zoom-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background-color: var(--bg-subtle);
+  }
+
+  .clade-zoom-btn {
+    min-inline-size: 28px;
+    padding-inline: 0.45rem;
+    font-size: 0.92rem;
+    line-height: 1;
+  }
+
+  .clade-zoom-readout {
+    min-inline-size: 48px;
+    padding-inline: 0.4rem;
+    font-variant-numeric: tabular-nums;
+    font-size: 0.74rem;
+  }
+
+  .clade-zoom-controls .cam-btn:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
   }
 
   .clade-close-btn {
@@ -1000,9 +1031,31 @@
     flex: 1;
     min-height: 0;
     overflow: auto;
-    padding: 1.35rem 1.5rem 2rem;
+    padding: 0;
     background-color: var(--bg-canvas);
     overscroll-behavior: contain;
+    cursor: grab;
+  }
+
+  .clade-tree-scroll.is-dragging {
+    cursor: grabbing;
+    user-select: none;
+  }
+
+  .clade-zoom-stage {
+    position: relative;
+    min-inline-size: 100%;
+    min-block-size: 100%;
+  }
+
+  .clade-zoom-canvas {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    inline-size: max-content;
+    padding: 1.35rem 1.5rem 2rem;
+    transform-origin: 0 0;
+    will-change: transform;
   }
 
   /* Ortholinear phylogenetic tree connectors */

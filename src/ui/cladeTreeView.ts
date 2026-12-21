@@ -61,6 +61,10 @@ export class CladeTreeView {
   private readonly previewBar: HTMLElement;
   private readonly expandAllBtn: HTMLButtonElement;
   private readonly collapseAllBtn: HTMLButtonElement;
+  private readonly zoomOutBtn: HTMLButtonElement;
+  private readonly zoomInBtn: HTMLButtonElement;
+  private readonly zoomResetBtn: HTMLButtonElement;
+  private readonly zoomFitBtn: HTMLButtonElement;
   private readonly speciesMap: Map<string, SpeciesSpec>;
   private readonly rootNode: CladeNode;
   private readonly onSelectSpecies: (speciesId: string) => void;
@@ -71,6 +75,12 @@ export class CladeTreeView {
   private activeFilter: CladeFilter = 'all';
   private collapsedNodes = new Set<string>();
   private previewSpeciesId: string | null = null;
+  private zoom = 1;
+  private readonly minZoom = 0.15;
+  private readonly maxZoom = 2.0;
+  private zoomStageEl: HTMLDivElement | null = null;
+  private zoomCanvasEl: HTMLDivElement | null = null;
+  private suppressNextClick = false;
 
   constructor(options: CladeTreeViewOptions) {
     this.speciesMap = new Map(options.speciesList.map((s) => [s.id, s]));
@@ -87,6 +97,10 @@ export class CladeTreeView {
     const previewBar = document.getElementById('clade-preview-bar');
     const expandAllBtn = document.getElementById('clade-expand-all-btn');
     const collapseAllBtn = document.getElementById('clade-collapse-all-btn');
+    const zoomOutBtn = document.getElementById('clade-zoom-out-btn');
+    const zoomInBtn = document.getElementById('clade-zoom-in-btn');
+    const zoomResetBtn = document.getElementById('clade-zoom-reset-btn');
+    const zoomFitBtn = document.getElementById('clade-zoom-fit-btn');
 
     if (
       !(dialog instanceof HTMLDialogElement) ||
@@ -95,7 +109,11 @@ export class CladeTreeView {
       !statsEl ||
       !previewBar ||
       !(expandAllBtn instanceof HTMLButtonElement) ||
-      !(collapseAllBtn instanceof HTMLButtonElement)
+      !(collapseAllBtn instanceof HTMLButtonElement) ||
+      !(zoomOutBtn instanceof HTMLButtonElement) ||
+      !(zoomInBtn instanceof HTMLButtonElement) ||
+      !(zoomResetBtn instanceof HTMLButtonElement) ||
+      !(zoomFitBtn instanceof HTMLButtonElement)
     ) {
       throw new Error('Missing required clade tree dialog elements');
     }
@@ -107,6 +125,10 @@ export class CladeTreeView {
     this.previewBar = previewBar;
     this.expandAllBtn = expandAllBtn;
     this.collapseAllBtn = collapseAllBtn;
+    this.zoomOutBtn = zoomOutBtn;
+    this.zoomInBtn = zoomInBtn;
+    this.zoomResetBtn = zoomResetBtn;
+    this.zoomFitBtn = zoomFitBtn;
 
     this.bindEvents();
   }
@@ -170,6 +192,164 @@ export class CladeTreeView {
       this.render();
       this.onAnnounce('Collapsed sub-clades to major branches.');
     });
+
+    // Zoom controls (buttons + Ctrl/Cmd/pinch wheel)
+    this.zoomOutBtn.addEventListener('click', () => {
+      this.setZoom(this.zoom / 1.2, true);
+    });
+    this.zoomInBtn.addEventListener('click', () => {
+      this.setZoom(this.zoom * 1.2, true);
+    });
+    this.zoomResetBtn.addEventListener('click', () => {
+      this.setZoom(1, true);
+    });
+    this.zoomFitBtn.addEventListener('click', () => {
+      this.fitTreeToView();
+    });
+
+    this.treeContainer.addEventListener(
+      'wheel',
+      (e) => {
+        if (!(e.ctrlKey || e.metaKey) || !this.zoomCanvasEl) return;
+        e.preventDefault();
+        const factor = Math.exp(-e.deltaY * 0.0028);
+        const nextZoom = Math.min(this.maxZoom, Math.max(this.minZoom, this.zoom * factor));
+        if (Math.abs(nextZoom - this.zoom) < 0.001) return;
+
+        const rect = this.treeContainer.getBoundingClientRect();
+        const anchorX = e.clientX - rect.left;
+        const anchorY = e.clientY - rect.top;
+        this.applyZoomAround(nextZoom, anchorX, anchorY);
+      },
+      { passive: false },
+    );
+
+    // Click-and-drag panning (works even when starting on a clade or specimen card)
+    let isPointerDown = false;
+    let isDragging = false;
+    let activePointerId = -1;
+    let startX = 0;
+    let startY = 0;
+    let startScrollLeft = 0;
+    let startScrollTop = 0;
+    const DRAG_THRESHOLD = 5;
+
+    const endDrag = () => {
+      if (!isPointerDown) return;
+      isPointerDown = false;
+      if (isDragging) {
+        isDragging = false;
+        this.treeContainer.classList.remove('is-dragging');
+        if (this.treeContainer.hasPointerCapture(activePointerId)) {
+          this.treeContainer.releasePointerCapture(activePointerId);
+        }
+        this.suppressNextClick = true;
+        window.setTimeout(() => {
+          this.suppressNextClick = false;
+        }, 0);
+      }
+      activePointerId = -1;
+    };
+
+    this.treeContainer.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || e.pointerType === 'touch') return;
+      isPointerDown = true;
+      isDragging = false;
+      activePointerId = e.pointerId;
+      startX = e.clientX;
+      startY = e.clientY;
+      startScrollLeft = this.treeContainer.scrollLeft;
+      startScrollTop = this.treeContainer.scrollTop;
+    });
+
+    this.treeContainer.addEventListener('pointermove', (e) => {
+      if (!isPointerDown || e.pointerId !== activePointerId) return;
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      if (!isDragging && Math.hypot(dx, dy) >= DRAG_THRESHOLD) {
+        isDragging = true;
+        this.treeContainer.classList.add('is-dragging');
+        this.treeContainer.setPointerCapture(e.pointerId);
+      }
+      if (isDragging) {
+        e.preventDefault();
+        this.treeContainer.scrollLeft = startScrollLeft - dx;
+        this.treeContainer.scrollTop = startScrollTop - dy;
+      }
+    });
+
+    this.treeContainer.addEventListener('pointerup', endDrag);
+    this.treeContainer.addEventListener('pointercancel', endDrag);
+
+    this.treeContainer.addEventListener(
+      'click',
+      (e) => {
+        if (this.suppressNextClick) {
+          e.preventDefault();
+          e.stopPropagation();
+          this.suppressNextClick = false;
+        }
+      },
+      true,
+    );
+  }
+
+  private updateZoomButtons(): void {
+    const pct = Math.round(this.zoom * 100);
+    this.zoomResetBtn.textContent = `${pct}%`;
+    this.zoomOutBtn.disabled = this.zoom <= this.minZoom + 0.001;
+    this.zoomInBtn.disabled = this.zoom >= this.maxZoom - 0.001;
+  }
+
+  private updateZoomStageSize(): void {
+    if (!this.zoomStageEl || !this.zoomCanvasEl) return;
+    const natW = this.zoomCanvasEl.offsetWidth;
+    const natH = this.zoomCanvasEl.offsetHeight;
+    this.zoomStageEl.style.width = `${Math.ceil(natW * this.zoom)}px`;
+    this.zoomStageEl.style.height = `${Math.ceil(natH * this.zoom)}px`;
+    this.zoomCanvasEl.style.transform = `scale(${this.zoom})`;
+    this.updateZoomButtons();
+  }
+
+  private applyZoomAround(nextZoom: number, anchorX: number, anchorY: number): void {
+    const clamped = Math.min(this.maxZoom, Math.max(this.minZoom, nextZoom));
+    const prevZoom = this.zoom;
+    const contentX = (this.treeContainer.scrollLeft + anchorX) / prevZoom;
+    const contentY = (this.treeContainer.scrollTop + anchorY) / prevZoom;
+    this.zoom = clamped;
+    this.updateZoomStageSize();
+    this.treeContainer.scrollLeft = contentX * clamped - anchorX;
+    this.treeContainer.scrollTop = contentY * clamped - anchorY;
+  }
+
+  private setZoom(nextZoom: number, anchorCenter: boolean): void {
+    if (anchorCenter && this.zoomCanvasEl) {
+      this.applyZoomAround(
+        nextZoom,
+        this.treeContainer.clientWidth * 0.5,
+        this.treeContainer.clientHeight * 0.5,
+      );
+    } else {
+      this.zoom = Math.min(this.maxZoom, Math.max(this.minZoom, nextZoom));
+      this.updateZoomStageSize();
+    }
+  }
+
+  private fitTreeToView(): void {
+    if (!this.zoomCanvasEl) return;
+    const natW = this.zoomCanvasEl.offsetWidth;
+    const natH = this.zoomCanvasEl.offsetHeight;
+    if (natW <= 0 || natH <= 0) return;
+    const fitZoom = Math.min(
+      (this.treeContainer.clientWidth - 16) / natW,
+      (this.treeContainer.clientHeight - 16) / natH,
+      1.25,
+    );
+    this.zoom = Math.min(this.maxZoom, Math.max(this.minZoom, fitZoom));
+    this.updateZoomStageSize();
+    this.treeContainer.scrollLeft = 0;
+    this.treeContainer.scrollTop = 0;
+    this.onAnnounce(`Clade tree zoomed to ${Math.round(this.zoom * 100)} percent.`);
   }
 
   public setActiveSpecies(speciesId: string): void {
@@ -186,12 +366,13 @@ export class CladeTreeView {
       this.previewSpeciesId = currentSpeciesId;
     }
     this.ensureSpeciesBranchExpanded(this.activeSpeciesId);
-    this.render();
     if (!this.dialog.open) {
       this.dialog.showModal();
     }
+    this.render();
     // Scroll the currently viewed specimen into view inside the cladogram canvas
     requestAnimationFrame(() => {
+      this.updateZoomStageSize();
       const currentBtn = this.treeContainer.querySelector<HTMLButtonElement>(
         '.clade-specimen-btn[aria-current="true"]',
       );
@@ -518,6 +699,8 @@ export class CladeTreeView {
     const filteredRoot = isFiltering ? this.filterNode(this.rootNode, false) : this.rootNode;
 
     this.treeContainer.textContent = '';
+    this.zoomStageEl = null;
+    this.zoomCanvasEl = null;
 
     const totalCount = this.speciesMap.size;
     if (!filteredRoot) {
@@ -559,11 +742,23 @@ export class CladeTreeView {
       ? `${visibleSpecies.length} of ${totalCount} specimens · avg ${avgPct}% known`
       : `${totalCount} specimens across ${cladeCount} clades · avg ${avgPct}% known`;
 
+    const stage = document.createElement('div');
+    stage.className = 'clade-zoom-stage';
+
+    const canvas = document.createElement('div');
+    canvas.className = 'clade-zoom-canvas';
+
     const rootList = document.createElement('ul');
     rootList.className = 'clade-tree';
     rootList.setAttribute('aria-label', 'Phylogenetic clade tree of specimens');
     rootList.appendChild(this.renderCladeNode(filteredRoot, 0, isFiltering));
-    this.treeContainer.appendChild(rootList);
+    canvas.appendChild(rootList);
+    stage.appendChild(canvas);
+    this.treeContainer.appendChild(stage);
+
+    this.zoomStageEl = stage;
+    this.zoomCanvasEl = canvas;
+    this.updateZoomStageSize();
 
     this.renderPreviewBar();
   }
